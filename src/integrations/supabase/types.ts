@@ -23,6 +23,7 @@ export type Database = {
           id: string
           target_workspace_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -49,6 +50,7 @@ export type Database = {
           prompt_text: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           credits_deducted?: number
@@ -86,6 +88,7 @@ export type Database = {
           variant_id: string | null
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           cancelled_at?: string | null
           cancelled_by?: string | null
@@ -182,6 +185,7 @@ export type Database = {
           start_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           end_at: string
@@ -234,6 +238,7 @@ export type Database = {
           user_id: string | null
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -283,6 +288,7 @@ export type Database = {
           status: string
           template_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -315,6 +321,7 @@ export type Database = {
           transactional_email_ttl_minutes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_email_ttl_minutes?: number
           batch_size?: number
@@ -343,6 +350,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -369,6 +377,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email_client_confirm?: boolean
@@ -402,6 +411,7 @@ export type Database = {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -422,6 +432,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -452,6 +463,7 @@ export type Database = {
           start_time: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day_of_week: number
@@ -498,6 +510,7 @@ export type Database = {
           start_time: string | null
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           block_date: string
           created_at?: string
@@ -532,6 +545,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -575,6 +589,7 @@ export type Database = {
           swatch_hex: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           code: string
@@ -617,6 +632,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -656,6 +672,7 @@ export type Database = {
           service_id: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           member_id: string
@@ -707,6 +724,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           category_id: string
@@ -764,11 +782,12 @@ export type Database = {
           image_url: string | null
           is_active: boolean
           name: string
-          options: Json
+          options: NonNullable<Json>
           price_cents: number
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           color?: string | null
@@ -780,7 +799,7 @@ export type Database = {
           image_url?: string | null
           is_active?: boolean
           name: string
-          options?: Json
+          options?: NonNullable<Json>
           price_cents?: number
           updated_at?: string
           workspace_id: string
@@ -796,7 +815,7 @@ export type Database = {
           image_url?: string | null
           is_active?: boolean
           name?: string
-          options?: Json
+          options?: NonNullable<Json>
           price_cents?: number
           updated_at?: string
           workspace_id?: string
@@ -830,6 +849,7 @@ export type Database = {
           twilio_sid: string | null
           workspace_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -872,6 +892,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           cancel_at_period_end?: boolean
           comped?: boolean
@@ -924,6 +945,7 @@ export type Database = {
           metadata: Json | null
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -957,6 +979,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customer_email: string
@@ -1023,12 +1046,13 @@ export type Database = {
           hero_headline: string
           hero_image_url: string | null
           hero_subhead: string
-          layout_config: Json
+          layout_config: NonNullable<Json>
           logo_url: string | null
           primary_hex: string
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           accent_hex?: string
           background_hex?: string
@@ -1038,7 +1062,7 @@ export type Database = {
           hero_headline?: string
           hero_image_url?: string | null
           hero_subhead?: string
-          layout_config?: Json
+          layout_config?: NonNullable<Json>
           logo_url?: string | null
           primary_hex?: string
           updated_at?: string
@@ -1053,7 +1077,7 @@ export type Database = {
           hero_headline?: string
           hero_image_url?: string | null
           hero_subhead?: string
-          layout_config?: Json
+          layout_config?: NonNullable<Json>
           logo_url?: string | null
           primary_hex?: string
           updated_at?: string
@@ -1078,6 +1102,7 @@ export type Database = {
           user_id: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1116,6 +1141,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           environment?: string
@@ -1165,6 +1191,7 @@ export type Database = {
           updated_at: string
           workspace_id: string
         }
+        ComputedFields: never
         Insert: {
           connection_status?: string
           created_at?: string
@@ -1221,7 +1248,7 @@ export type Database = {
           is_solo: boolean
           logo_url: string | null
           name: string
-          notification_settings: Json
+          notification_settings: NonNullable<Json>
           notify_mobile: string | null
           onboarded_at: string | null
           owner_id: string
@@ -1232,12 +1259,13 @@ export type Database = {
           suspended_at: string | null
           suspended_by: string | null
           suspended_reason: string | null
-          theme_config: Json
+          theme_config: NonNullable<Json>
           theme_id: string | null
           timezone: string
           timezone_overridden_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ai_credits?: number
           business_address?: string | null
@@ -1251,7 +1279,7 @@ export type Database = {
           is_solo?: boolean
           logo_url?: string | null
           name: string
-          notification_settings?: Json
+          notification_settings?: NonNullable<Json>
           notify_mobile?: string | null
           onboarded_at?: string | null
           owner_id: string
@@ -1262,7 +1290,7 @@ export type Database = {
           suspended_at?: string | null
           suspended_by?: string | null
           suspended_reason?: string | null
-          theme_config?: Json
+          theme_config?: NonNullable<Json>
           theme_id?: string | null
           timezone?: string
           timezone_overridden_at?: string | null
@@ -1281,7 +1309,7 @@ export type Database = {
           is_solo?: boolean
           logo_url?: string | null
           name?: string
-          notification_settings?: Json
+          notification_settings?: NonNullable<Json>
           notify_mobile?: string | null
           onboarded_at?: string | null
           owner_id?: string
@@ -1292,7 +1320,7 @@ export type Database = {
           suspended_at?: string | null
           suspended_by?: string | null
           suspended_reason?: string | null
-          theme_config?: Json
+          theme_config?: NonNullable<Json>
           theme_id?: string | null
           timezone?: string
           timezone_overridden_at?: string | null
@@ -1306,7 +1334,7 @@ export type Database = {
     }
     Functions: {
       admin_cron_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           active: boolean
           jobid: number
@@ -1317,7 +1345,7 @@ export type Database = {
           schedule: string
         }[]
       }
-      admin_platform_stats: { Args: never; Returns: Json }
+      admin_platform_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       consume_ai_credit: {
         Args: { _prompt: string; _workspace_id: string }
         Returns: number
@@ -1337,7 +1365,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_platform_admin: { Args: never; Returns: boolean }
+      is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_workspace_member: { Args: { _workspace_id: string }; Returns: boolean }
       refund_ai_credit: { Args: { _workspace_id: string }; Returns: number }
       workspace_has_feature:
