@@ -11,7 +11,7 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import logoAsset from "@/assets/luxe-allure-logo-gold.png.asset.json";
+import logoAsset from "@/assets/luxe-allure-logo-restored.png.asset.json";
 import { isValidPhoneNumber, normalizePhoneToE164 } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { LUXE_STUDIO_LOCATIONS, type LuxeLocationMode } from "@/lib/luxe-booking-locations";
