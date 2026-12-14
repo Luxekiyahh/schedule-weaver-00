@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { luxeLocationNote } from "./luxe-booking-locations";
+import { canonicalizeBookingSlug, isLuxeSlug, LUXE_CANONICAL_SLUG, luxeLocationNote } from "./luxe-booking-locations";
 import { resolveAppointmentLocation } from "./booking-location";
 
 describe("Luxe Allure booking locations", () => {
@@ -22,5 +22,13 @@ describe("Luxe Allure booking locations", () => {
 
   it("uses the saved studio address for legacy bookings", () => {
     expect(resolveAppointmentLocation("Location: at the studio", "Kissimmee, FL 34758").location).toBe("Kissimmee, FL 34758");
+  });
+
+  it("resolves both luxeallureartistry and legacy luxe-allure-artistry to luxeallureartistry", () => {
+    expect(LUXE_CANONICAL_SLUG).toBe("luxeallureartistry");
+    expect(isLuxeSlug("luxeallureartistry")).toBe(true);
+    expect(isLuxeSlug("luxe-allure-artistry")).toBe(true);
+    expect(canonicalizeBookingSlug("luxe-allure-artistry")).toBe("luxeallureartistry");
+    expect(canonicalizeBookingSlug("alluringdolls")).toBe("alluringdolls");
   });
 });

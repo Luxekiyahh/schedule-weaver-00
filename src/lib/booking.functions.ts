@@ -4,14 +4,16 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizePhoneToE164 } from "@/lib/phone";
 import { isStorefrontBlocked } from "@/lib/platform-admin-guard";
 import { zonedTimeToUtc } from "@/lib/timezone";
+import { canonicalizeBookingSlug, isLuxeSlug, LUXE_CANONICAL_SLUG } from "@/lib/luxe-booking-locations";
 
 export const getBookingWorkspace = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ slug: z.string().min(1).max(120) }).parse(input))
   .handler(async ({ data }) => {
+    const lookupSlug = canonicalizeBookingSlug(data.slug);
     const { data: ws, error } = await supabaseAdmin
       .from("workspaces")
       .select("id, name, slug, timezone, theme_config, owner_id, storefront_enabled, business_address")
-      .eq("slug", data.slug)
+      .eq("slug", lookupSlug)
       .maybeSingle();
     if (error) throw new Error(error.message);
     const empty = {
@@ -480,8 +482,11 @@ export const createDepositCheckout = createServerFn({ method: "POST" })
     if (depositCents < 50) throw new Error("The configured deposit amount is too small to charge.");
 
     const origin = data.origin.replace(/\/$/, "");
-    const successUrl = `${origin}/booking/${data.slug}?appt=${inserted.appointmentId}&session_id={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${origin}/booking/${data.slug}?appt=${inserted.appointmentId}&deposit=cancelled`;
+    const returnBase = isLuxeSlug(data.slug)
+      ? `${origin}/${LUXE_CANONICAL_SLUG}`
+      : `${origin}/booking/${data.slug}`;
+    const successUrl = `${returnBase}?appt=${inserted.appointmentId}&session_id={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${returnBase}?appt=${inserted.appointmentId}&deposit=cancelled`;
     const label =
       settings.deposit_type === "full" ? `${inserted.service.name}` : `Deposit - ${inserted.service.name}`;
 
@@ -634,7 +639,10 @@ export const createSquareDepositCheckout = createServerFn({ method: "POST" })
     if (depositCents < 1) throw new Error("The configured deposit amount is too small to charge.");
 
     const origin = data.origin.replace(/\/$/, "");
-    const redirectUrl = `${origin}/booking/${data.slug}?appt=${inserted.appointmentId}&square_order=${inserted.appointmentId}`;
+    const returnBase = isLuxeSlug(data.slug)
+      ? `${origin}/${LUXE_CANONICAL_SLUG}`
+      : `${origin}/booking/${data.slug}`;
+    const redirectUrl = `${returnBase}?appt=${inserted.appointmentId}&square_order=${inserted.appointmentId}`;
     const label =
       settings.deposit_type === "full"
         ? `${inserted.service.name}`

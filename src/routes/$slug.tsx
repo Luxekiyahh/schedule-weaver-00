@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import { queryOptions, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { motion } from "framer-motion";
@@ -12,6 +12,8 @@ import { LuxuryBlushLayout } from "@/components/booking-themes/LuxuryBlushLayout
 import { IndustrialDarkLayout } from "@/components/booking-themes/IndustrialDarkLayout";
 import { fontFamilyStack, type StorefrontThemeProps } from "@/components/booking-themes/types";
 import { AlluringDollsStorefront } from "@/components/AlluringDollsStorefront";
+import { BookingPageContent } from "@/routes/booking.$slug";
+import { isLuxeSlug, LUXE_CANONICAL_SLUG } from "@/lib/luxe-booking-locations";
 
 const storefrontQuery = (slug: string) =>
   queryOptions({
@@ -22,6 +24,9 @@ const storefrontQuery = (slug: string) =>
 export const Route = createFileRoute("/$slug")({
   loader: async ({ params, context }) => {
     const slug = params.slug.toLowerCase();
+    if (slug === "luxe-allure-artistry") {
+      throw redirect({ to: "/$slug", params: { slug: LUXE_CANONICAL_SLUG }, replace: true });
+    }
     const data = await context.queryClient.ensureQueryData(storefrontQuery(slug));
     if (!data.workspace) throw notFound();
     return data;
@@ -47,6 +52,22 @@ export const Route = createFileRoute("/$slug")({
     </div>
   ),
   head: ({ params, loaderData }) => {
+    if (isLuxeSlug(params.slug)) {
+      const title = "Book Luxe Allure Artistry | Kissimmee & Lakeland Makeup";
+      const description =
+        "Book soft glam or full glam makeup with Luxe Allure Artistry in Kissimmee and Lakeland, Florida, with studio and travel appointments available.";
+      return {
+        meta: [
+          { title },
+          { name: "description", content: description },
+          { property: "og:title", content: title },
+          { property: "og:description", content: description },
+          { property: "og:type", content: "website" },
+          { name: "twitter:card", content: "summary" },
+        ],
+        links: [{ rel: "icon", type: "image/png", href: "/favicon-luxe-allure.png" }],
+      };
+    }
     const ws = loaderData?.workspace;
     const b = loaderData?.branding;
     const title = b?.hero_headline ?? ws?.name ?? params.slug;
@@ -95,6 +116,10 @@ function StorefrontPage() {
  */
 export function StorefrontView({ data }: { data: any }) {
   const ws = data.workspace;
+
+  if (isLuxeSlug(ws.slug)) {
+    return <BookingPageContent slug={ws.slug} />;
+  }
 
   // Keep the bespoke Dolliimarie page exactly as-is.
   if (ws.slug === "dolliimarie") {

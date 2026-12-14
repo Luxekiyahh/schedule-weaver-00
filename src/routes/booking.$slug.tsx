@@ -25,13 +25,13 @@ import { toast } from "sonner";
 import { normalizeTheme, fontClass, cardRadius, layoutPadding, isColorDark } from "@/lib/theme";
 import { isValidPhoneNumber, normalizePhoneToE164 } from "@/lib/phone";
 import { LuxeAllureBookingFlow } from "@/components/LuxeAllureBookingFlow";
-import { luxeLocationNote, type LuxeLocationMode } from "@/lib/luxe-booking-locations";
+import { isLuxeSlug, luxeLocationNote, type LuxeLocationMode } from "@/lib/luxe-booking-locations";
 import { AlluringDollsBookingFlow } from "@/components/AlluringDollsBookingFlow";
 
 export const Route = createFileRoute("/booking/$slug")({
   component: BookingPage,
   head: ({ params }) => {
-    const isLuxe = params.slug === "luxe-allure-artistry";
+    const isLuxe = isLuxeSlug(params.slug);
     const title = isLuxe ? "Book Luxe Allure Artistry | Kissimmee & Lakeland Makeup" : `Book - ${params.slug}`;
     const description = isLuxe
       ? "Book soft glam or full glam makeup with Luxe Allure Artistry in Kissimmee and Lakeland, Florida, with studio and travel appointments available."
@@ -82,6 +82,10 @@ function fmtTime(t: string) {
 
 function BookingPage() {
   const { slug } = Route.useParams();
+  return <BookingPageContent slug={slug} />;
+}
+
+export function BookingPageContent({ slug }: { slug: string }) {
   const loadWs = useServerFn(getBookingWorkspace);
   const loadSlots = useServerFn(getBookingSlots);
   const submit = useServerFn(createBooking);
@@ -221,7 +225,7 @@ function BookingPage() {
     if (!service || !selectedSlot || !selectedDate || !data?.workspace) return;
     setSubmitting(true);
     try {
-      const isLuxe = data.workspace.slug === "luxe-allure-artistry";
+      const isLuxe = isLuxeSlug(data.workspace.slug);
       const locationNote = isLuxe
         ? luxeLocationNote(locationMode, travelAddress)
         : "";
@@ -311,7 +315,7 @@ function BookingPage() {
 
   const ws = data.workspace;
 
-  if (ws.slug === "luxe-allure-artistry") {
+  if (isLuxeSlug(ws.slug)) {
     return (
       <LuxeAllureBookingFlow
         workspaceName={ws.name}
