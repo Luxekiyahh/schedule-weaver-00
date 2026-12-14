@@ -8,3 +8,7 @@
 - [x] Logo change withdrawn by the user; keep the current logo unchanged.
 - [x] Enforce the automatic $50 travel fee in booking and payment flows and all appointment price readers.
 - [x] Run pricing regression tests, browser checks, and code review; reject multiline travel addresses to protect saved totals.
+
+# Luxe Allure model photos
+- [x] Add the two original portraits in a gallery above the booking steps, preserving the logo and booking rules.
+- [x] Verify both booking links and desktop/mobile photo layout and controls; both original photos load and travel/studio totals remain correct.

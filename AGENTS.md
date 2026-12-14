@@ -3,3 +3,4 @@
 - Business contact updates must not write scheduling settings; booking timezone changes belong to onboarding or the dedicated Availability control to prevent silent shifts.
 - Luxe studio choices live in the shared location module, use the same workspace slot engine, and persist the selected location in appointment notes so all notification channels resolve the booked city rather than the workspace address.
 - Calculate Luxe location charges server-side from a validated location and verified workspace; persist the total in reserved appointment-note lines and read that snapshot in payments, notifications, and appointment views so future pricing changes never reprice existing bookings.
+- Keep Luxe portfolio photos in the shared Luxe booking presentation and reference immutable asset pointers, so both booking URLs show the same gallery without modifying tenant settings.

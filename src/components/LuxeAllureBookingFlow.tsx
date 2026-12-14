@@ -12,6 +12,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import logoAsset from "@/assets/luxe-allure-logo-restored.png.asset.json";
+import modelFrontAsset from "@/assets/luxe-allure-model-front.jpeg.asset.json";
+import modelAngleAsset from "@/assets/luxe-allure-model-angle.jpeg.asset.json";
 import { isValidPhoneNumber, normalizePhoneToE164 } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { LUXE_STUDIO_LOCATIONS, type LuxeLocationMode } from "@/lib/luxe-booking-locations";
@@ -242,6 +244,22 @@ export function LuxeAllureBookingFlow(props: {
       </header>
 
       <main className="relative mx-auto w-full max-w-3xl px-6 pb-24">
+        <section aria-labelledby="la-gallery-title" className="mb-12">
+          <div className="mb-7 text-center">
+            <p className="la-eyebrow">Artistry in focus</p>
+            <h2 id="la-gallery-title" className="la-serif mt-3 text-3xl sm:text-4xl">The Luxe Allure look</h2>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            {[
+              { asset: modelFrontAsset, alt: "Front-facing model portrait with smoky eye makeup and glossy nude lips" },
+              { asset: modelAngleAsset, alt: "Angled model portrait showing eye makeup, sculpted cheeks, and glossy nude lips" },
+            ].map(({ asset, alt }) => (
+              <figure key={asset.asset_id} className="overflow-hidden rounded-sm" style={{ border: "1px solid var(--la-line)", background: "var(--la-nude)" }}>
+                <img src={asset.url} alt={alt} width={1080} height={1440} loading="lazy" className="block h-auto w-full" />
+              </figure>
+            ))}
+          </div>
+        </section>
         {/* Stepper */}
         {!done && (
           <div className="flex items-center justify-center gap-3 pb-10 pt-4">
