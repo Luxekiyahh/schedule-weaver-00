@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sendTransactionalEmail } from "./dispatch.server";
 import { resolveAppointmentLocation } from "@/lib/booking-location";
+import { appointmentPriceCents } from "@/lib/booking-price";
 
 // Hydrates an appointment and enqueues the customer confirmation + owner alert
 // through Lovable's queued email system. Server-only. Safe to call from the
@@ -63,7 +64,7 @@ export async function sendAppointmentEmails(appointmentId: string): Promise<void
   const priceLabel = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: service.currency || "USD",
-  }).format((service.price_cents || 0) / 100);
+  }).format(appointmentPriceCents(appt.notes, service.price_cents || 0) / 100);
   const firstName = customer.full_name?.split(" ")[0] ?? "there";
 
   // Add-ons are appended to the appointment notes as "Add-ons: ..." by the

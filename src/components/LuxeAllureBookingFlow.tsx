@@ -15,6 +15,7 @@ import logoAsset from "@/assets/luxe-allure-logo-restored.png.asset.json";
 import { isValidPhoneNumber, normalizePhoneToE164 } from "@/lib/phone";
 import { Button } from "@/components/ui/button";
 import { LUXE_STUDIO_LOCATIONS, type LuxeLocationMode } from "@/lib/luxe-booking-locations";
+import { luxeTravelFeeCents } from "@/lib/booking-price";
 
 /**
  * LUXE ALLURE ARTISTRY - bespoke booking experience.
@@ -101,6 +102,7 @@ export function LuxeAllureBookingFlow(props: {
 
   const service = services.find((s) => s.id === serviceId) ?? null;
   const studioAddress = LUXE_STUDIO_LOCATIONS.find((location) => location.id === locationMode)?.address;
+  const travelFeeCents = luxeTravelFeeCents(locationMode);
 
   const days = useMemo(() => {
     const first = startOfMonth(monthCursor);
@@ -370,6 +372,7 @@ export function LuxeAllureBookingFlow(props: {
                   >
                     <Car className="h-5 w-5" style={{ color: "var(--la-gold)" }} />
                     <span className="la-serif mt-4 block text-2xl">I travel to you</span>
+                    <span className="mt-2 block text-sm font-medium">+$50 travel fee</span>
                     <span className="mt-2 block text-[13px] leading-relaxed" style={{ color: "var(--la-muted)" }}>
                       Home, hotel or venue. Share the address and I will arrive fully set up.
                     </span>
@@ -390,6 +393,12 @@ export function LuxeAllureBookingFlow(props: {
                       This address travels with your booking so the artist arrives at the right door.
                     </p>
                   </div>
+                )}
+                {service && (
+                  <p className="mt-7 text-sm font-medium" aria-live="polite">
+                    Appointment total: {money(service.price_cents + travelFeeCents, service.currency)}
+                    {travelFeeCents > 0 && " (includes $50 travel fee)"}
+                  </p>
                 )}
               </div>
             )}
@@ -536,6 +545,8 @@ export function LuxeAllureBookingFlow(props: {
                     <p className="la-eyebrow">Your appointment</p>
                     <div className="mt-4 space-y-2 text-sm" style={{ color: "var(--la-muted)" }}>
                       <p><span style={{ color: "var(--la-ink)" }}>{service.name}</span> · {durationLabel(service.duration_minutes)} · {money(service.price_cents, service.currency)}</p>
+                      {travelFeeCents > 0 && <p>Travel fee: {money(travelFeeCents, service.currency)}</p>}
+                      <p className="font-medium" style={{ color: "var(--la-ink)" }}>Total: {money(service.price_cents + travelFeeCents, service.currency)}</p>
                       <p>
                         {new Date(`${selectedDate}T00:00:00`).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}
                         {" at "}

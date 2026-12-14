@@ -248,6 +248,7 @@ export function BookingPageContent({ slug }: { slug: string }) {
         phone: form.phone,
         notes,
         addOns: addOnsPayload,
+        ...(isLuxe ? { luxeLocation: { mode: locationMode, address: travelAddress } } : {}),
       };
       if (depositRequired && data.payment?.provider === "stripe") {
         const res = await startDeposit({

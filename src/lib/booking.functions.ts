@@ -5,6 +5,7 @@ import { normalizePhoneToE164 } from "@/lib/phone";
 import { isStorefrontBlocked } from "@/lib/platform-admin-guard";
 import { zonedTimeToUtc } from "@/lib/timezone";
 import { canonicalizeBookingSlug, isLuxeSlug, LUXE_CANONICAL_SLUG } from "@/lib/luxe-booking-locations";
+import { prepareBookingPrice, bookingDepositCents } from "@/lib/booking-price";
 
 export const getBookingWorkspace = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ slug: z.string().min(1).max(120) }).parse(input))
@@ -250,6 +251,10 @@ const bookingInput = z.object({
   phone: z.string().trim().min(6).max(20),
   notes: z.string().trim().max(1000).optional().default(""),
   addOns: addOnSchema,
+  luxeLocation: z.object({
+    mode: z.enum(["studio", "lakeland", "travel"]),
+    address: z.string().trim().max(500).refine((address) => !/[\r\n]/.test(address), "Please enter your travel address on one line.").default(""),
+  }).optional(),
 });
 
 type BookingInput = z.infer<typeof bookingInput>;
@@ -267,7 +272,7 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
 
   const { data: wsRow } = await supabaseAdmin
     .from("workspaces")
-    .select("suspended_at, owner_id, storefront_enabled, timezone")
+    .select("suspended_at, owner_id, storefront_enabled, timezone, slug")
     .eq("id", data.workspaceId)
     .maybeSingle();
   if (wsRow?.suspended_at) throw new Error("This business is not currently accepting bookings.");
@@ -275,6 +280,7 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
     throw new Error("This business is not currently accepting bookings.");
   }
   const tz = wsRow?.timezone || "UTC";
+  if (!wsRow) throw new Error("This business is not currently accepting bookings.");
 
   const { data: svc, error: svcErr } = await supabaseAdmin
     .from("services")
@@ -284,6 +290,24 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
     .maybeSingle();
   if (svcErr) throw new Error(svcErr.message);
   if (!svc || !svc.is_active) throw new Error("Service unavailable");
+
+  // Compose notes with add-ons so providers + emails can surface them.
+  const bookingAddOns = isLuxeSlug(wsRow.slug) ? [] : data.addOns;
+  const addOnLabel = bookingAddOns
+    .map((a) => (a.priceCents ? `${a.name} (+$${(a.priceCents / 100).toFixed(0)})` : a.name))
+    .join(", ");
+  const submittedNotes = [data.notes || null, addOnLabel ? `Add-ons: ${addOnLabel}` : null]
+    .filter(Boolean)
+    .join("\n") || null;
+  const price = prepareBookingPrice({
+    slug: wsRow.slug,
+    servicePriceCents: svc.price_cents ?? 0,
+    currency: svc.currency || "USD",
+    addOnTotalCents: bookingAddOns.reduce((sum, addOn) => sum + addOn.priceCents, 0),
+    notes: submittedNotes ?? "",
+    ...(data.luxeLocation ? { location: data.luxeLocation } : {}),
+  });
+
 
   // The picked date/time is wall-clock in the workspace's timezone.
   const startIso = zonedTimeToUtc(data.date, data.time, tz).toISOString();
@@ -360,13 +384,6 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
     requirePrepay = Boolean(hasFeature);
   }
 
-  // Compose notes with add-ons so providers + emails can surface them.
-  const addOnLabel = (data.addOns ?? [])
-    .map((a) => (a.priceCents ? `${a.name} (+$${(a.priceCents / 100).toFixed(0)})` : a.name))
-    .join(", ");
-  const notes = [data.notes || null, addOnLabel ? `Add-ons: ${addOnLabel}` : null]
-    .filter(Boolean)
-    .join("\n") || null;
 
   const { data: appt, error: apptErr } = await supabaseAdmin
     .from("appointments")
@@ -378,19 +395,18 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
       start_at: startIso,
       end_at: endIso,
       status,
-      notes,
+      notes: price.notes || null,
     })
     .select("id")
     .single();
   if (apptErr) throw new Error(apptErr.message);
 
-  const addOnTotal = (data.addOns ?? []).reduce((s, a) => s + a.priceCents, 0);
   return {
     appointmentId: appt.id as string,
     startIso,
     endIso,
     service: svc,
-    basePriceCents: (svc.price_cents ?? 0) + addOnTotal,
+    basePriceCents: price.totalCents,
     requirePrepay,
   };
 }
@@ -435,12 +451,7 @@ function computeDepositCents(
   basePriceCents: number,
   settings: { depositType: string; depositAmountCents: number; depositPercent: number },
 ): number {
-  if (settings.depositType === "full") return basePriceCents;
-  if (settings.depositType === "deposit") {
-    if (settings.depositAmountCents > 0) return settings.depositAmountCents;
-    if (settings.depositPercent > 0) return Math.round((basePriceCents * settings.depositPercent) / 100);
-  }
-  return 0;
+  return bookingDepositCents(basePriceCents, settings);
 }
 
 // Creates a pending appointment and a Stripe Checkout Session on the TENANT's

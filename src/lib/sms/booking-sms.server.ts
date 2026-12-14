@@ -26,6 +26,7 @@ import {
 } from "./twilio.server";
 import { logAndSendSms } from "./log-and-send.server";
 import { resolveAppointmentLocation } from "@/lib/booking-location";
+import { appointmentPriceCents } from "@/lib/booking-price";
 
 type BookingContext = {
   appointmentId: string;
@@ -96,7 +97,7 @@ async function loadBookingContext(appointmentId: string): Promise<BookingContext
   const priceLabel = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: service.currency || "USD",
-  }).format((service.price_cents || 0) / 100);
+  }).format(appointmentPriceCents(appt.notes, service.price_cents || 0) / 100);
 
   // Add-ons are appended to the appointment notes as "Add-ons: ..." by the
   // booking flow; extract them for display.

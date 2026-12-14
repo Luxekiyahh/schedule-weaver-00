@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { appointmentPriceCents } from "@/lib/booking-price";
 
 /**
  * Platform-operator tools for managing and troubleshooting tenants.
@@ -402,7 +403,7 @@ export const resendConfirmationSms = createServerFn({ method: "POST" })
     const priceLabel = new Intl.NumberFormat("en-US", {
       style: "currency",
       currency: service.currency || "USD",
-    }).format((service.price_cents || 0) / 100);
+    }).format(appointmentPriceCents(appt.notes, service.price_cents || 0) / 100);
 
     const { buildConfirmationSms } = await import("@/lib/sms/twilio.server");
     const { resolveAppointmentLocation } = await import("@/lib/booking-location");

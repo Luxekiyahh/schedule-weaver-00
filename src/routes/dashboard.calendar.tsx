@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { appointmentPriceCents } from "@/lib/booking-price";
 
 
 export const Route = createFileRoute("/dashboard/calendar")({
@@ -277,7 +278,7 @@ function Dashboard() {
     });
     const revenue = appointments
       .filter((a) => a.status === "confirmed" || a.status === "completed")
-      .reduce((s, a) => s + (a.service?.price_cents ?? 0), 0);
+      .reduce((s, a) => s + appointmentPriceCents(a.notes, a.service?.price_cents ?? 0), 0);
     const pending = appointments.filter((a) => a.status === "pending").length;
     return { today: todays.length, revenue, pending };
   }, [appointments]);
@@ -807,7 +808,7 @@ function ApptDialog({ appt, onClose, onStatus, onDelete }: { appt: Appointment |
               <Row label="Client" value={appt.customer?.full_name ?? "-"} />
               <Row label="Email" value={appt.customer?.email ?? "-"} />
               <Row label="Duration" value={`${appt.service?.duration_minutes ?? 0} min`} />
-              <Row label="Price" value={appt.service ? money(appt.service.price_cents, appt.service.currency) : "-"} />
+              <Row label="Price" value={appt.service ? money(appointmentPriceCents(appt.notes, appt.service.price_cents), appt.service.currency) : "-"} />
               <Row label="Time" value={`${fmtTime(new Date(appt.start_at))} – ${fmtTime(new Date(appt.end_at))}`} />
               {appt.notes && <Row label="Notes" value={appt.notes} />}
               <div className="pt-2">

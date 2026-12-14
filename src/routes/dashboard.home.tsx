@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import { getTenantUrl } from "@/lib/subdomain";
 import { getBusinessInfo, saveBusinessInfo } from "@/lib/tenant.functions";
+import { appointmentPriceCents } from "@/lib/booking-price";
 
 export const Route = createFileRoute("/dashboard/home")({
   component: HomePage,
@@ -35,6 +36,7 @@ type Ctx = {
 
 type Appt = {
   id: string;
+  notes: string | null;
   start_at: string;
   end_at: string;
   status: Status;
@@ -113,7 +115,7 @@ function HomePage() {
 
       let q = supabase
         .from("appointments")
-        .select("id, start_at, end_at, status, service:services(name, price_cents, currency, duration_minutes), customer:customers(full_name)")
+        .select("id, start_at, end_at, status, notes, service:services(name, price_cents, currency, duration_minutes), customer:customers(full_name)")
         .eq("workspace_id", ctx.workspaceId)
         .gte("start_at", weekStart.toISOString())
         .lt("start_at", weekEnd.toISOString())
@@ -143,7 +145,7 @@ function HomePage() {
   const metrics = useMemo(() => {
     const revenue = weekAppts
       .filter((a) => a.status === "confirmed" || a.status === "completed")
-      .reduce((s, a) => s + (a.service?.price_cents ?? 0), 0);
+      .reduce((s, a) => s + appointmentPriceCents(a.notes, a.service?.price_cents ?? 0), 0);
     const hoursToday = today.reduce((s, a) => s + (a.service?.duration_minutes ?? 0), 0) / 60;
     const counts: Record<string, number> = {};
     weekAppts.forEach((a) => {
