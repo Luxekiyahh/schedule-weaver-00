@@ -6,6 +6,15 @@ import { isStorefrontBlocked } from "@/lib/platform-admin-guard";
 import { zonedTimeToUtc } from "@/lib/timezone";
 import { canonicalizeBookingSlug, isLuxeSlug, LUXE_CANONICAL_SLUG } from "@/lib/luxe-booking-locations";
 import { prepareBookingPrice, bookingDepositCents } from "@/lib/booking-price";
+import {
+  DEPOSIT_SESSION_KIND, DEPOSIT_SESSION_LIFETIME_MS, PENDING_HOLD_MS,
+  depositLineLabel, depositSessionConfirms, platformStripeAllowed,
+} from "@/lib/platform-deposit";
+import { isOwnerPlatformAdmin } from "@/lib/platform-admin-guard";
+import {
+  confirmPaidDepositAppointment, loadPlatformDepositSettings, retrieveDepositSession, serverPaymentsEnv,
+} from "@/lib/platform-deposit.server";
+import { createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
 
 export const getBookingWorkspace = createServerFn({ method: "POST" })
   .inputValidator((input) => z.object({ slug: z.string().min(1).max(120) }).parse(input))
@@ -105,13 +114,24 @@ export const getBookingWorkspace = createServerFn({ method: "POST" })
           currency: string | null;
         }
       | null;
+    // The platform's own Stripe account is offered only on the operator's storefront.
+    const platformStripe = ps
+      ? platformStripeAllowed({
+          provider: ps.provider,
+          connectionStatus: ps.connection_status,
+          depositType: ps.deposit_type,
+          ownerIsPlatformAdmin: await isOwnerPlatformAdmin(supabaseAdmin, ws.owner_id),
+          storefrontEnabled: Boolean(ws.storefront_enabled),
+          suspended: false,
+        })
+      : false;
     const payment =
       ps &&
       ps.provider &&
       // Only providers with an implemented deposit-checkout path may surface a
       // deposit requirement. PayPal has no Orders/Checkout flow wired up yet, so
       // exposing it would promise a "deposit" the booking flow never collects.
-      (ps.provider === "stripe" || ps.provider === "square") &&
+      (ps.provider === "stripe" || ps.provider === "square" || platformStripe) &&
       ps.connection_status === "connected" &&
       ps.deposit_type &&
       ps.deposit_type !== "none"
@@ -334,8 +354,8 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
   });
   if (isBlocked) throw new Error("That time is no longer available. Please pick another slot.");
 
-  // Conflict re-check (ignore pending holds older than 20 min so abandoned
-  // deposit checkouts don't block the slot forever).
+  // Conflict re-check (ignore pending holds older than the checkout lifetime so
+  // abandoned deposit checkouts don't block the slot forever).
   const { data: conflict } = await supabaseAdmin
     .from("appointments")
     .select("id, status, created_at")
@@ -346,7 +366,7 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
     .gt("end_at", startIso);
   const active = (conflict ?? []).filter((c) => {
     if (c.status !== "pending") return true;
-    return Date.now() - new Date(c.created_at as string).getTime() < 20 * 60 * 1000;
+    return Date.now() - new Date(c.created_at as string).getTime() < PENDING_HOLD_MS;
   });
   if (active.length) throw new Error("That time was just booked. Please pick another slot.");
 
@@ -532,6 +552,148 @@ export const createDepositCheckout = createServerFn({ method: "POST" })
     }
 
     return { url: json.url, appointmentId: inserted.appointmentId, depositCents };
+  });
+
+// ---------------------------------------------------------------------------
+// Deposit on the platform's own Stripe account (operator storefront only).
+// The card form is embedded in the booking page; nothing is redirected.
+// ---------------------------------------------------------------------------
+type PlatformDepositResult =
+  | { clientSecret: string; sessionId: string; appointmentId: string; depositCents: number; currency: string }
+  | { error: string };
+
+export const createPlatformDepositCheckout = createServerFn({ method: "POST" })
+  .inputValidator((input) =>
+    bookingInput.extend({ origin: z.string().url().max(500), slug: z.string().min(1).max(120) }).parse(input),
+  )
+  .handler(async ({ data }): Promise<PlatformDepositResult> => {
+    const platform = await loadPlatformDepositSettings(data.workspaceId);
+    if (!platform) return { error: "This business isn't set up to collect deposits by card." };
+    const { settings, workspaceName } = platform;
+
+    const inserted = await prepareAndInsertAppointment(data, "pending");
+    const releaseHold = () =>
+      supabaseAdmin.from("appointments").delete().eq("id", inserted.appointmentId).eq("status", "pending");
+    try {
+      const depositType = inserted.requirePrepay ? "full" : settings.deposit_type;
+      const depositCents = computeDepositCents(inserted.basePriceCents, {
+        depositType,
+        depositAmountCents: Number(settings.deposit_amount_cents ?? 0),
+        depositPercent: Number(settings.deposit_percent ?? 0),
+      });
+      if (depositCents < 50) {
+        await releaseHold();
+        return { error: "The configured deposit amount is too small to charge." };
+      }
+      const currency = (settings.currency || inserted.service.currency || "USD").toLowerCase();
+      const label = depositLineLabel(workspaceName, inserted.service.name, depositType);
+
+      // Recorded before checkout opens so an unpaid hold can never be confirmed
+      // by a text reply and the paid amount can be checked against it.
+      const { error: depErr } = await supabaseAdmin
+        .from("appointments")
+        .update({ deposit_cents: depositCents })
+        .eq("id", inserted.appointmentId);
+      if (depErr) throw new Error(depErr.message);
+
+      const origin = data.origin.replace(/\/$/, "");
+      const returnBase = isLuxeSlug(data.slug)
+        ? `${origin}/${LUXE_CANONICAL_SLUG}`
+        : `${origin}/booking/${encodeURIComponent(data.slug)}`;
+      const metadata = {
+        kind: DEPOSIT_SESSION_KIND,
+        appointment_id: inserted.appointmentId,
+        booking_workspace_id: data.workspaceId,
+      };
+
+      const stripe = createStripeClient(serverPaymentsEnv());
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        ui_mode: "embedded_page",
+        return_url: `${returnBase}?appt=${inserted.appointmentId}&deposit_session={CHECKOUT_SESSION_ID}`,
+        customer_email: data.email,
+        expires_at: Math.floor((Date.now() + DEPOSIT_SESSION_LIFETIME_MS) / 1000),
+        line_items: [
+          {
+            quantity: 1,
+            price_data: { currency, unit_amount: depositCents, product_data: { name: label } },
+          },
+        ],
+        payment_intent_data: { description: label, metadata },
+        metadata,
+      });
+      if (!session.client_secret) throw new Error("Stripe did not return a client secret");
+
+      return {
+        clientSecret: session.client_secret,
+        sessionId: session.id,
+        appointmentId: inserted.appointmentId,
+        depositCents,
+        currency: currency.toUpperCase(),
+      };
+    } catch (error) {
+      await releaseHold();
+      console.error("[createPlatformDepositCheckout] failed", error);
+      return { error: getStripeErrorMessage(error) };
+    }
+  });
+
+const depositSessionRef = z.object({
+  appointmentId: z.string().uuid(),
+  sessionId: z.string().regex(/^cs_[A-Za-z0-9_]{10,250}$/),
+});
+
+// Verifies the embedded checkout with Stripe and confirms the booking.
+export const confirmPlatformDepositBooking = createServerFn({ method: "POST" })
+  .inputValidator((input) => depositSessionRef.parse(input))
+  .handler(async ({ data }): Promise<{ ok: true; start_at: string } | { error: string }> => {
+    const { data: appt } = await supabaseAdmin
+      .from("appointments")
+      .select("id, status, start_at, deposit_cents")
+      .eq("id", data.appointmentId)
+      .maybeSingle();
+    if (!appt) return { error: "Booking not found." };
+    if (appt.status === "confirmed") return { ok: true, start_at: appt.start_at as string };
+    if (appt.status !== "pending") return { error: "This booking is no longer active." };
+    try {
+      const session = await retrieveDepositSession(data.sessionId);
+      if (!depositSessionConfirms(session, data.appointmentId, Number(appt.deposit_cents ?? 0))) {
+        return { error: "Your deposit hasn't been received yet. Please complete payment." };
+      }
+      await confirmPaidDepositAppointment(data.appointmentId);
+      return { ok: true, start_at: appt.start_at as string };
+    } catch (error) {
+      console.error("[confirmPlatformDepositBooking] failed", error);
+      return { error: getStripeErrorMessage(error) };
+    }
+  });
+
+// The client backed out of the card form: close the checkout and free the slot.
+export const releasePlatformDepositHold = createServerFn({ method: "POST" })
+  .inputValidator((input) => depositSessionRef.parse(input))
+  .handler(async ({ data }): Promise<{ released: boolean }> => {
+    try {
+      const stripe = createStripeClient(serverPaymentsEnv());
+      const session = await stripe.checkout.sessions.retrieve(data.sessionId);
+      if (
+        session.metadata?.["kind"] !== DEPOSIT_SESSION_KIND ||
+        session.metadata?.["appointment_id"] !== data.appointmentId
+      ) {
+        return { released: false };
+      }
+      // Paid in the meantime: keep the booking and let confirmation run.
+      if (session.status === "complete") return { released: false };
+      if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
+      await supabaseAdmin
+        .from("appointments")
+        .delete()
+        .eq("id", data.appointmentId)
+        .eq("status", "pending");
+      return { released: true };
+    } catch (error) {
+      console.error("[releasePlatformDepositHold] failed", error);
+      return { released: false };
+    }
   });
 
 // Verifies a completed Checkout Session and confirms the pending appointment.

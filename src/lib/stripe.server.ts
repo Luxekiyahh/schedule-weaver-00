@@ -28,6 +28,53 @@ export function getWebhookSecret(env: StripeEnv): string {
     : getEnv("PAYMENTS_LIVE_WEBHOOK_SECRET");
 }
 
+/**
+ * Typed Stripe SDK client routed through the connector gateway. The key passed
+ * to the SDK is a gateway connection identifier, never a real Stripe secret.
+ */
+export function createStripeClient(env: StripeEnv): Stripe {
+  const connectionApiKey = getStripeApiKey(env);
+  const lovableApiKey = getEnv("LOVABLE_API_KEY");
+  return new Stripe(connectionApiKey, {
+    apiVersion: "2026-03-25.dahlia",
+    httpClient: Stripe.createFetchHttpClient((input, init) => {
+      const stripeUrl = input instanceof Request ? input.url : input.toString();
+      const gatewayUrl = stripeUrl.replace("https://api.stripe.com", GATEWAY_BASE_URL);
+      return fetch(gatewayUrl, {
+        ...init,
+        headers: {
+          ...Object.fromEntries(
+            new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).entries(),
+          ),
+          "X-Connection-Api-Key": connectionApiKey,
+          "Lovable-API-Key": lovableApiKey,
+        },
+      });
+    }),
+  });
+}
+
+export function getStripeErrorMessage(error: unknown): string {
+  if (error && typeof error === "object") {
+    const e = error as {
+      message?: string; type?: string; code?: string; decline_code?: string; param?: string; requestId?: string;
+      raw?: { message?: string; type?: string; code?: string; decline_code?: string; param?: string; requestId?: string };
+    };
+    const message = e.raw?.message ?? e.message;
+    if (message) {
+      const details = [
+        e.raw?.type ?? e.type,
+        e.raw?.code ?? e.code,
+        e.raw?.decline_code ?? e.decline_code,
+        e.raw?.param ?? e.param,
+        e.raw?.requestId ?? e.requestId,
+      ].filter(Boolean);
+      return details.length ? `${message} (${details.join(", ")})` : message;
+    }
+  }
+  return "Stripe request failed";
+}
+
 // ---- Stripe-style form encoding (supports nested objects & arrays) ----
 function buildPairs(value: unknown, keyPrefix: string, pairs: [string, string][]) {
   if (value === undefined || value === null) return;

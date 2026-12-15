@@ -185,8 +185,19 @@ async function handleWebhook(req: Request, env: StripeEnv) {
 
   switch (event.type) {
     case "checkout.session.completed":
-      await handleCheckoutCompleted(event.data.object, env);
+    case "checkout.session.async_payment_succeeded": {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const session = event.data.object as any;
+      // Booking deposits are not plan purchases: confirm the appointment and
+      // stop before any subscription or welcome-email logic.
+      if (session?.metadata?.kind === "booking_deposit") {
+        const { confirmDepositFromWebhookSession } = await import("@/lib/platform-deposit.server");
+        await confirmDepositFromWebhookSession(session);
+        break;
+      }
+      if (event.type === "checkout.session.completed") await handleCheckoutCompleted(session, env);
       break;
+    }
     case "customer.subscription.created":
     case "customer.subscription.updated":
       await upsertSubscription(event.data.object, env);

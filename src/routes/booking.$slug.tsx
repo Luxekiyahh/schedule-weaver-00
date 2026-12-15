@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   getBookingWorkspace,
@@ -9,6 +9,9 @@ import {
   confirmDepositBooking,
   createSquareDepositCheckout,
   confirmSquareDepositBooking,
+  createPlatformDepositCheckout,
+  confirmPlatformDepositBooking,
+  releasePlatformDepositHold,
 } from "@/lib/booking.functions";
 import { joinWaitlist } from "@/lib/waitlist.functions";
 
@@ -27,6 +30,9 @@ import { isValidPhoneNumber, normalizePhoneToE164 } from "@/lib/phone";
 import { LuxeAllureBookingFlow } from "@/components/LuxeAllureBookingFlow";
 import { isLuxeSlug, luxeLocationNote, type LuxeLocationMode } from "@/lib/luxe-booking-locations";
 import { AlluringDollsBookingFlow } from "@/components/AlluringDollsBookingFlow";
+
+// Loaded only when a card deposit opens, so Stripe.js never runs during SSR.
+const BookingDepositCheckout = lazy(() => import("@/components/BookingDepositCheckout"));
 
 export const Route = createFileRoute("/booking/$slug")({
   component: BookingPage,
@@ -93,6 +99,9 @@ export function BookingPageContent({ slug }: { slug: string }) {
   const confirmDeposit = useServerFn(confirmDepositBooking);
   const startSquareDeposit = useServerFn(createSquareDepositCheckout);
   const confirmSquareDeposit = useServerFn(confirmSquareDepositBooking);
+  const startPlatformDeposit = useServerFn(createPlatformDepositCheckout);
+  const confirmPlatformDeposit = useServerFn(confirmPlatformDepositBooking);
+  const releasePlatformHold = useServerFn(releasePlatformDepositHold);
   const submitWaitlist = useServerFn(joinWaitlist);
 
   const [waitlistJoined, setWaitlistJoined] = useState(false);
@@ -120,6 +129,10 @@ export function BookingPageContent({ slug }: { slug: string }) {
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", notes: "" });
   const [submitting, setSubmitting] = useState(false);
   const [confirmingDeposit, setConfirmingDeposit] = useState(false);
+  const [platformCheckout, setPlatformCheckout] = useState<{
+    clientSecret: string; sessionId: string; appointmentId: string; depositCents: number; currency: string;
+  } | null>(null);
+  const [releasingHold, setReleasingHold] = useState(false);
   const [done, setDone] = useState<{ start_at: string } | null>(null);
 
   useEffect(() => {
@@ -193,6 +206,19 @@ export function BookingPageContent({ slug }: { slug: string }) {
     const appt = params.get("appt");
     const sessionId = params.get("session_id");
     const squareOrder = params.get("square_order");
+    const depositSession = params.get("deposit_session");
+    if (appt && depositSession) {
+      setConfirmingDeposit(true);
+      confirmPlatformDeposit({ data: { appointmentId: appt, sessionId: depositSession } })
+        .then((res) => {
+          if ("error" in res) throw new Error(res.error);
+          setDone({ start_at: res.start_at });
+          window.history.replaceState({}, "", window.location.pathname);
+        })
+        .catch((e: any) => toast.error(e.message ?? "Could not verify your deposit"))
+        .finally(() => setConfirmingDeposit(false));
+      return;
+    }
     if (params.get("deposit") === "cancelled") {
       toast.error("Deposit not completed. Your slot was released - please try again.");
       window.history.replaceState({}, "", window.location.pathname);
@@ -250,6 +276,14 @@ export function BookingPageContent({ slug }: { slug: string }) {
         addOns: addOnsPayload,
         ...(isLuxe ? { luxeLocation: { mode: locationMode, address: travelAddress } } : {}),
       };
+      if (depositRequired && data.payment?.provider === "platform_stripe") {
+        const res = await startPlatformDeposit({
+          data: { ...common, origin: window.location.origin, slug },
+        });
+        if ("error" in res) throw new Error(res.error);
+        setPlatformCheckout(res);
+        return;
+      }
       if (depositRequired && data.payment?.provider === "stripe") {
         const res = await startDeposit({
           data: { ...common, origin: window.location.origin, slug },
@@ -271,6 +305,22 @@ export function BookingPageContent({ slug }: { slug: string }) {
       toast.error(e.message ?? "Could not complete booking");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Backing out of the card form closes the checkout and frees the held slot.
+  const cancelPlatformCheckout = async () => {
+    if (!platformCheckout) return;
+    setReleasingHold(true);
+    try {
+      await releasePlatformHold({
+        data: { appointmentId: platformCheckout.appointmentId, sessionId: platformCheckout.sessionId },
+      });
+    } catch {
+      // The hold expires on its own; never trap the client in the card form.
+    } finally {
+      setPlatformCheckout(null);
+      setReleasingHold(false);
     }
   };
 
@@ -315,10 +365,27 @@ export function BookingPageContent({ slug }: { slug: string }) {
   }
 
   const ws = data.workspace;
+  const depositLabel =
+    data.payment && data.payment.depositType === "deposit" && data.payment.depositAmountCents > 0
+      ? `A ${money(data.payment.depositAmountCents, data.payment.currency)} deposit is paid by card now to hold your time.`
+      : null;
+  const checkoutOverlay = platformCheckout ? (
+    <Suspense fallback={null}>
+      <BookingDepositCheckout
+        clientSecret={platformCheckout.clientSecret}
+        amountLabel={money(platformCheckout.depositCents, platformCheckout.currency)}
+        businessName={ws.name}
+        onBack={cancelPlatformCheckout}
+        backBusy={releasingHold}
+      />
+    </Suspense>
+  ) : null;
 
   if (isLuxeSlug(ws.slug)) {
     return (
+      <>
       <LuxeAllureBookingFlow
+        depositLabel={depositLabel}
         workspaceName={ws.name}
         timezone={(ws as { timezone?: string | null }).timezone ?? null}
         services={data.services}
@@ -334,6 +401,8 @@ export function BookingPageContent({ slug }: { slug: string }) {
         submitting={submitting} done={done}
         onSubmit={handleSubmit}
       />
+      {checkoutOverlay}
+      </>
     );
   }
 

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { PLATFORM_STRIPE_PROVIDER } from "@/lib/platform-deposit";
 
 /**
  * Per-tenant payment configuration (Phase 2A).
@@ -29,6 +30,8 @@ export interface PaymentSettings {
   depositAmountCents: number;
   depositPercent: number;
   currency: string;
+  /** Deposits go through the platform's own Stripe account (operator storefront). */
+  platformStripe: boolean;
 }
 
 /** Confirm the signed-in user is an active member of the workspace. */
@@ -58,7 +61,9 @@ function rowToSettings(workspaceId: string, row: Record<string, unknown> | null)
   const r = row ?? DEFAULTS;
   return {
     workspaceId,
-    provider: (r.provider as PaymentProvider) ?? "none",
+    // The platform-Stripe option is not a tenant-selectable provider.
+    provider: r.provider === PLATFORM_STRIPE_PROVIDER ? "none" : ((r.provider as PaymentProvider) ?? "none"),
+    platformStripe: r.provider === PLATFORM_STRIPE_PROVIDER,
     connectionStatus: (r.connection_status as PaymentSettings["connectionStatus"]) ?? "disconnected",
     providerAccountId: (r.provider_account_id as string | null) ?? null,
     platformFeePercent: Number(r.platform_fee_percent ?? 2),
@@ -109,13 +114,16 @@ export const savePaymentSettings = createServerFn({ method: "POST" })
       .eq("workspace_id", data.workspaceId)
       .maybeSingle();
 
-    const providerChanged = !existing || existing.provider !== data.provider;
+    // A storefront on the platform's Stripe account keeps that connection when
+    // its deposit policy is edited; this screen cannot switch it off by accident.
+    const keepPlatform = existing?.provider === PLATFORM_STRIPE_PROVIDER;
+    const providerChanged = !keepPlatform && (!existing || existing.provider !== data.provider);
     const connection_status = providerChanged ? "disconnected" : existing!.connection_status;
     const provider_account_id = providerChanged ? null : existing!.provider_account_id;
 
     const payload = {
       workspace_id: data.workspaceId,
-      provider: data.provider,
+      provider: keepPlatform ? PLATFORM_STRIPE_PROVIDER : data.provider,
       connection_status,
       provider_account_id,
       deposit_type: data.depositType,

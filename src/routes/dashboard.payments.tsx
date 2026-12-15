@@ -78,6 +78,7 @@ function PaymentsPage() {
   const [workspaceName, setWorkspaceName] = useState("Workspace");
 
   const [provider, setProvider] = useState<PaymentProvider>("none");
+  const [platformStripe, setPlatformStripe] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<
     "disconnected" | "pending" | "connected" | "error"
   >("disconnected");
@@ -118,6 +119,7 @@ function PaymentsPage() {
       try {
         const s = await getSettings({ data: { workspaceId: wsId } });
         setProvider(s.provider);
+        setPlatformStripe(s.platformStripe);
         setConnectionStatus(s.connectionStatus);
         setDepositType(s.depositType);
         setDepositAmount((s.depositAmountCents / 100).toFixed(2));
@@ -253,6 +255,12 @@ function PaymentsPage() {
           </div>
         ) : (
           <div className="space-y-6">
+            {platformStripe && (
+              <p className="rounded-2xl border border-primary/40 bg-card p-4 text-sm text-foreground">
+                Booking deposits for this business are collected by card through your ProcSchedule Stripe
+                account. You can change the deposit amount below; no connection is needed here.
+              </p>
+            )}
             {/* Provider selection */}
             <section className="rounded-2xl border bg-card p-6 shadow-sm">
               <div className="mb-4 flex items-center justify-between">

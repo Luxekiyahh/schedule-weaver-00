@@ -1,0 +1,2 @@
+ALTER TABLE public.workspace_payment_settings DROP CONSTRAINT workspace_payment_settings_provider_check;
+ALTER TABLE public.workspace_payment_settings ADD CONSTRAINT workspace_payment_settings_provider_check CHECK (provider = ANY (ARRAY['none'::text, 'stripe'::text, 'paypal'::text, 'square'::text, 'platform_stripe'::text]));

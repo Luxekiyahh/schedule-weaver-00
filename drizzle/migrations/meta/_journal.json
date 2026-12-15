@@ -8,6 +8,13 @@
       "when": 1790271038761,
       "tag": "0000_luxe_allure_artistry_storefront",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797360587636,
+      "tag": "0001_allow_platform_stripe_deposits",
+      "breakpoints": true
     }
   ]
 }
