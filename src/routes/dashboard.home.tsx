@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { getTenantUrl } from "@/lib/subdomain";
 import { getBusinessInfo, saveBusinessInfo } from "@/lib/tenant.functions";
 import { appointmentPriceCents } from "@/lib/booking-price";
+import { isPlatformAdmin } from "@/lib/platform-admin.functions";
 
 export const Route = createFileRoute("/dashboard/home")({
   component: HomePage,
@@ -60,6 +61,15 @@ function fmtTimeRange(a: string, b: string) {
 }
 
 function HomePage() {
+  const checkPlatformAdmin = useServerFn(isPlatformAdmin);
+  const [platformAdmin, setPlatformAdmin] = useState(false);
+  useEffect(() => {
+    let active = true;
+    checkPlatformAdmin().then((result) => {
+      if (active) setPlatformAdmin(result.isPlatformAdmin);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [checkPlatformAdmin]);
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [loading, setLoading] = useState(true);
   const [weekAppts, setWeekAppts] = useState<Appt[]>([]);
@@ -183,6 +193,11 @@ function HomePage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-[1280px] px-6 py-10">
+        {platformAdmin && (
+          <Link to="/admin" className="mb-5 inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">
+            <ExternalLink className="h-4 w-4" /> Back to Master Admin
+          </Link>
+        )}
         {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

@@ -19,3 +19,7 @@
 - [x] Add deposit rule tests.
 - [x] Verify test checkout, both booking links, phone view, and other tenants. A $25 test payment confirmed successfully; card form and cancellation passed desktop and phone checks.
 - [x] Complete independent review and final checks. Review found no issues in its incremental scope; all 36 rule tests passed.
+
+# Luxe Allure dashboard navigation
+- [x] Add owner-scoped Luxe Allure Dashboard button and Back to Master Admin link.
+- [x] Verify eligibility tests and signed-in navigation on desktop and phone. The owner opened the business dashboard, calendar, and returned to master admin; tests reject ordinary tenants and non-owners.

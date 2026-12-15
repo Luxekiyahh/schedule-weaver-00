@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { appointmentPriceCents } from "@/lib/booking-price";
+import { canOpenLuxeDashboard } from "@/lib/admin-dashboard-access";
 
 /**
  * Platform-operator tools for managing and troubleshooting tenants.
@@ -22,7 +23,26 @@ export const isPlatformAdmin = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data } = await context.supabase.rpc("is_platform_admin");
-    return { isPlatformAdmin: data === true };
+    const admin = data === true;
+    if (!admin) return { isPlatformAdmin: false, canOpenLuxeDashboard: false };
+    const { data: members } = await context.supabase
+      .from("workspace_members")
+      .select("role, is_active, workspaces(owner_id, slug, storefront_enabled)")
+      .eq("user_id", context.userId)
+      .eq("role", "owner")
+      .eq("is_active", true);
+    const canOpen = (members ?? []).some((member) => {
+      const ws = member.workspaces;
+      return Boolean(ws) && canOpenLuxeDashboard({
+        isPlatformAdmin: admin,
+        userId: context.userId,
+        ownerId: ws?.owner_id ?? null,
+        slug: ws?.slug ?? null,
+        storefrontEnabled: Boolean(ws?.storefront_enabled),
+        activeOwnerMembership: member.is_active && member.role === "owner",
+      });
+    });
+    return { isPlatformAdmin: true, canOpenLuxeDashboard: canOpen };
   });
 
 // Paywall bypass is intentionally restricted to a single, verified master

@@ -6,3 +6,5 @@
 - Keep Luxe portfolio photos in the shared Luxe booking presentation and reference immutable asset pointers, so both booking URLs show the same gallery without modifying tenant settings.
 - Platform Stripe booking deposits are restricted to an admin-owned, enabled storefront and use an immutable private checkout record to match session, environment, currency, and amount before confirming; free booking must never bypass this deposit.
 - Platform deposit sessions have a shorter lifetime than pending booking holds; expiry and explicit cancellation release only unpaid pending holds to prevent selling a slot twice.
+
+- Master-admin business navigation uses verified admin status plus active ownership of the enabled Luxe storefront; it opens the existing dashboard without impersonating or changing the session.
