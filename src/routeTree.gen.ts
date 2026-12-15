@@ -35,6 +35,7 @@ import { Route as AdminTenantsRouteImport } from './routes/admin.tenants'
 import { Route as AdminServicesRouteImport } from './routes/admin.services'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminDomainsRouteImport } from './routes/admin.domains'
+import { Route as AdminTenantsIndexRouteImport } from './routes/admin.tenants.index'
 import { Route as LovableEmailEventsRouteImport } from './routes/lovable/email/events'
 import { Route as ApiPublicGenerateBrandingRouteImport } from './routes/api/public/generate-branding'
 import { Route as ApiPublicAppointmentConfirmationRouteImport } from './routes/api/public/appointment-confirmation'
@@ -176,6 +177,11 @@ const AdminDomainsRoute = AdminDomainsRouteImport.update({
   path: '/admin/domains',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminTenantsIndexRoute = AdminTenantsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminTenantsRoute,
+} as any)
 const LovableEmailEventsRoute = LovableEmailEventsRouteImport.update({
   id: '/lovable/email/events',
   path: '/lovable/email/events',
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/api/public/appointment-confirmation': typeof ApiPublicAppointmentConfirmationRoute
   '/api/public/generate-branding': typeof ApiPublicGenerateBrandingRoute
   '/lovable/email/events': typeof LovableEmailEventsRoute
+  '/admin/tenants/': typeof AdminTenantsIndexRoute
   '/api/public/hooks/waitlist-notify': typeof ApiPublicHooksWaitlistNotifyRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/sms/inbound': typeof ApiPublicSmsInboundRoute
@@ -283,7 +290,6 @@ export interface FileRoutesByTo {
   '/admin/domains': typeof AdminDomainsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/services': typeof AdminServicesRoute
-  '/admin/tenants': typeof AdminTenantsRouteWithChildren
   '/book/$slug': typeof BookSlugRoute
   '/booking/$slug': typeof BookingSlugRoute
   '/dashboard/availability': typeof DashboardAvailabilityRoute
@@ -301,6 +307,7 @@ export interface FileRoutesByTo {
   '/api/public/appointment-confirmation': typeof ApiPublicAppointmentConfirmationRoute
   '/api/public/generate-branding': typeof ApiPublicGenerateBrandingRoute
   '/lovable/email/events': typeof LovableEmailEventsRoute
+  '/admin/tenants': typeof AdminTenantsIndexRoute
   '/api/public/hooks/waitlist-notify': typeof ApiPublicHooksWaitlistNotifyRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/sms/inbound': typeof ApiPublicSmsInboundRoute
@@ -340,6 +347,7 @@ export interface FileRoutesById {
   '/api/public/appointment-confirmation': typeof ApiPublicAppointmentConfirmationRoute
   '/api/public/generate-branding': typeof ApiPublicGenerateBrandingRoute
   '/lovable/email/events': typeof LovableEmailEventsRoute
+  '/admin/tenants/': typeof AdminTenantsIndexRoute
   '/api/public/hooks/waitlist-notify': typeof ApiPublicHooksWaitlistNotifyRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
   '/api/public/sms/inbound': typeof ApiPublicSmsInboundRoute
@@ -380,6 +388,7 @@ export interface FileRouteTypes {
     | '/api/public/appointment-confirmation'
     | '/api/public/generate-branding'
     | '/lovable/email/events'
+    | '/admin/tenants/'
     | '/api/public/hooks/waitlist-notify'
     | '/api/public/payments/webhook'
     | '/api/public/sms/inbound'
@@ -400,7 +409,6 @@ export interface FileRouteTypes {
     | '/admin/domains'
     | '/admin/health'
     | '/admin/services'
-    | '/admin/tenants'
     | '/book/$slug'
     | '/booking/$slug'
     | '/dashboard/availability'
@@ -418,6 +426,7 @@ export interface FileRouteTypes {
     | '/api/public/appointment-confirmation'
     | '/api/public/generate-branding'
     | '/lovable/email/events'
+    | '/admin/tenants'
     | '/api/public/hooks/waitlist-notify'
     | '/api/public/payments/webhook'
     | '/api/public/sms/inbound'
@@ -456,6 +465,7 @@ export interface FileRouteTypes {
     | '/api/public/appointment-confirmation'
     | '/api/public/generate-branding'
     | '/lovable/email/events'
+    | '/admin/tenants/'
     | '/api/public/hooks/waitlist-notify'
     | '/api/public/payments/webhook'
     | '/api/public/sms/inbound'
@@ -676,6 +686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDomainsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/tenants/': {
+      id: '/admin/tenants/'
+      path: '/'
+      fullPath: '/admin/tenants/'
+      preLoaderRoute: typeof AdminTenantsIndexRouteImport
+      parentRoute: typeof AdminTenantsRoute
+    }
     '/lovable/email/events': {
       id: '/lovable/email/events'
       path: '/lovable/email/events'
@@ -781,10 +798,12 @@ const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
 
 interface AdminTenantsRouteChildren {
   AdminTenantsIdRoute: typeof AdminTenantsIdRoute
+  AdminTenantsIndexRoute: typeof AdminTenantsIndexRoute
 }
 
 const AdminTenantsRouteChildren: AdminTenantsRouteChildren = {
   AdminTenantsIdRoute: AdminTenantsIdRoute,
+  AdminTenantsIndexRoute: AdminTenantsIndexRoute,
 }
 
 const AdminTenantsRouteWithChildren = AdminTenantsRoute._addFileChildren(
