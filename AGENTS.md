@@ -8,3 +8,6 @@
 - Platform deposit sessions have a shorter lifetime than pending booking holds; expiry and explicit cancellation release only unpaid pending holds to prevent selling a slot twice.
 
 - Master-admin business navigation uses verified admin status plus active ownership of the enabled Luxe storefront; it opens the existing dashboard without impersonating or changing the session.
+- Existing dashboard and admin route guards must run client-side because Cloud Auth sessions live in browser storage; privileged server functions still verify the bearer and permissions.
+- Login landing checks use the authenticated admin RPC and surface lookup failures rather than misrouting users into onboarding.
+- The admin tenant list lives in the index child of an outlet layout, so tenant-detail URLs render their own screen under the same browser-session guard.

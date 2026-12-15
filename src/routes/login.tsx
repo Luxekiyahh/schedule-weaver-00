@@ -12,6 +12,10 @@ export const Route = createFileRoute("/login")({
     meta: [
       { title: "Sign in - ProcSchedule" },
       { name: "description", content: "Sign in to your ProcSchedule dashboard." },
+      { property: "og:title", content: "Sign in - ProcSchedule" },
+      { property: "og:description", content: "Sign in to your ProcSchedule dashboard." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
 });
@@ -63,10 +67,13 @@ function LoginPage() {
 
   async function handleContinue() {
     if (!existingUser) return;
+    setError(null);
     setContinuing(true);
     try {
       const dest = await resolveHomePathForUser(existingUser.id);
-      navigate({ to: dest });
+      await navigate({ to: dest, replace: true });
+    } catch {
+      setError("We couldn't open your dashboard. Please try again.");
     } finally {
       setContinuing(false);
     }
@@ -111,7 +118,7 @@ function LoginPage() {
         return;
       }
       const dest = await resolveHomePathForUser(data.user.id);
-      navigate({ to: dest });
+      await navigate({ to: dest, replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
       setLoading(false);
@@ -148,6 +155,7 @@ function LoginPage() {
             </div>
           ) : existingUser ? (
             <div>
+              {error && <p role="alert" className="mb-4 text-sm text-rose-300">{error}</p>}
               <div className="flex items-start gap-3 rounded-lg border border-[#33302A] bg-[#0A090B] px-3.5 py-3">
                 <UserCheck className="h-5 w-5 mt-0.5 shrink-0 text-[#C9A15A]" />
                 <div className="min-w-0">

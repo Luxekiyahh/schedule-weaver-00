@@ -9,12 +9,22 @@ import { toast } from "sonner";
 import { Loader2, CreditCard, MessageSquare, Mail, Clock, RefreshCw } from "lucide-react";
 
 export const Route = createFileRoute("/admin/health")({
+  // The session is stored in the browser; SSR cannot authenticate it.
+  ssr: false,
   component: HealthPage,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/login" });
   },
-  head: () => ({ meta: [{ title: "System health - Procschedule Admin" }] }),
+  head: () => ({ meta: [
+    { title: "System health - Procschedule Admin" },
+    { name: "description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { name: "robots", content: "noindex" },
+    { property: "og:title", content: "System health - Procschedule Admin" },
+    { property: "og:description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 function HealthPage() {

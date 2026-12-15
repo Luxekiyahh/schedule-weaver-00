@@ -21,12 +21,22 @@ import {
 } from "lucide-react";
 
 export const Route = createFileRoute("/admin/domains")({
+  // The session is stored in the browser; SSR cannot authenticate it.
+  ssr: false,
   component: AdminDomainsPanel,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/login" });
   },
-  head: () => ({ meta: [{ title: "Subdomains to register - Admin" }] }),
+  head: () => ({ meta: [
+    { title: "Subdomains to register - Admin" },
+    { name: "description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { name: "robots", content: "noindex" },
+    { property: "og:title", content: "Subdomains to register - Admin" },
+    { property: "og:description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 type Tenant = {

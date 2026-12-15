@@ -12,26 +12,44 @@ export function AdminGate({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [allowed, setAllowed] = useState(false);
   const [canOpenLuxeDashboard, setCanOpenLuxeDashboard] = useState(false);
+  const [accessError, setAccessError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setAccessError(false);
     (async () => {
       try {
         const res = await checkAdmin();
+        if (cancelled) return;
         setAllowed(res.isPlatformAdmin);
         setCanOpenLuxeDashboard(res.canOpenLuxeDashboard);
       } catch {
-        setAllowed(false);
+        if (!cancelled) setAccessError(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center text-muted-foreground">
         <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    );
+  }
+
+  if (accessError) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-6 text-center">
+        <h1 className="text-lg font-semibold text-foreground">We couldn't check your admin access</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Try again, or sign in if your session has expired.</p>
+        <button type="button" onClick={() => setAttempt((value) => value + 1)} className="mt-4 rounded-lg bg-primary px-4 py-2 text-primary-foreground">Try again</button>
+        <Link to="/login" className="mt-3 text-sm text-primary">Sign in</Link>
       </div>
     );
   }

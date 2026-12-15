@@ -25,14 +25,11 @@ export async function signOutAndReset(queryClient?: QueryClient) {
 export async function resolveHomePathForUser(userId: string): Promise<string> {
   // Platform admins (master operator accounts) are not tenants - land them in
   // the admin console rather than a tenant dashboard.
-  const { data: admin } = await supabase
-    .from("platform_admins")
-    .select("user_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (admin) return "/admin";
+  const { data: admin, error: adminError } = await supabase.rpc("is_platform_admin");
+  if (adminError) throw new Error("We couldn't check your dashboard access. Please try again.");
+  if (admin === true) return "/admin";
 
-  const { data: membership } = await supabase
+  const { data: membership, error: membershipError } = await supabase
     .from("workspace_members")
     .select("role")
     .eq("user_id", userId)
@@ -41,6 +38,7 @@ export async function resolveHomePathForUser(userId: string): Promise<string> {
     .limit(1)
     .maybeSingle();
 
+  if (membershipError) throw new Error("We couldn't load your business access. Please try again.");
   if (!membership) return "/onboarding";
   const role = membership.role as string;
   if (role === "client") return "/";

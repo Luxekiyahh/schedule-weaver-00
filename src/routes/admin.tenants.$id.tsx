@@ -18,12 +18,22 @@ import { Loader2, ArrowLeft, LogIn, Ban, RotateCcw, Mail, MessageSquare, Webhook
 import { TENANT_ROOT_DOMAIN } from "@/lib/subdomain";
 
 export const Route = createFileRoute("/admin/tenants/$id")({
+  // The session is stored in the browser; SSR cannot authenticate it.
+  ssr: false,
   component: TenantDetailPage,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/login" });
   },
-  head: () => ({ meta: [{ title: "Tenant detail - Procschedule Admin" }] }),
+  head: () => ({ meta: [
+    { title: "Tenant detail - Procschedule Admin" },
+    { name: "description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { name: "robots", content: "noindex" },
+    { property: "og:title", content: "Tenant detail - Procschedule Admin" },
+    { property: "og:description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 function TenantDetailPage() {

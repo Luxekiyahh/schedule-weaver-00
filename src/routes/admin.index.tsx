@@ -7,12 +7,22 @@ import { AdminGate, AdminNav } from "@/components/admin/AdminGate";
 import { Loader2, Users, Ban, CalendarCheck, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/admin/")({
+  // The session is stored in the browser; SSR cannot authenticate it.
+  ssr: false,
   component: AdminOverview,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/login" });
   },
-  head: () => ({ meta: [{ title: "Admin Overview - Procschedule" }] }),
+  head: () => ({ meta: [
+    { title: "Admin Overview - Procschedule" },
+    { name: "description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { name: "robots", content: "noindex" },
+    { property: "og:title", content: "Admin Overview - Procschedule" },
+    { property: "og:description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 function AdminOverview() {

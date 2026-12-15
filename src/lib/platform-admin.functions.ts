@@ -22,15 +22,17 @@ async function assertPlatformAdmin(context: { supabase: any }) {
 export const isPlatformAdmin = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data } = await context.supabase.rpc("is_platform_admin");
+    const { data, error: adminError } = await context.supabase.rpc("is_platform_admin");
+    if (adminError) throw new Error("Unable to check admin access. Please try again.");
     const admin = data === true;
     if (!admin) return { isPlatformAdmin: false, canOpenLuxeDashboard: false };
-    const { data: members } = await context.supabase
+    const { data: members, error: membershipError } = await context.supabase
       .from("workspace_members")
       .select("role, is_active, workspaces(owner_id, slug, storefront_enabled)")
       .eq("user_id", context.userId)
       .eq("role", "owner")
       .eq("is_active", true);
+    if (membershipError) throw new Error("Unable to check business access. Please try again.");
     const canOpen = (members ?? []).some((member) => {
       const ws = member.workspaces;
       return Boolean(ws) && canOpenLuxeDashboard({

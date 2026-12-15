@@ -283,12 +283,16 @@ function SignedInGate({
   const queryClient = useQueryClient();
   const [continuing, setContinuing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   async function handleContinue() {
+    setAccessError(null);
     setContinuing(true);
     try {
       const dest = await resolveHomePathForUser(user.id);
-      navigate({ to: dest });
+      await navigate({ to: dest, replace: true });
+    } catch {
+      setAccessError("We couldn't open your dashboard. Please try again.");
     } finally {
       setContinuing(false);
     }
@@ -307,6 +311,7 @@ function SignedInGate({
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-sm">
+        {accessError && <p role="alert" className="mb-4 text-sm text-destructive">{accessError}</p>}
         <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-3">
           <UserCheck className="h-5 w-5 mt-0.5 shrink-0 text-foreground" />
           <div className="min-w-0">

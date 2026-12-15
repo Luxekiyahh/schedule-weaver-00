@@ -1,4 +1,8 @@
 # Monitoring fixes
+# Login access
+- [x] Fix direct admin/dashboard entry and refresh without weakening server permissions; tenant details now render under an outlet layout.
+- [x] Verify all admin and dashboard entry pages, owner navigation, phone refresh, signed-out protection, and seven login/eligibility tests.
+
 - [x] Add Lakeland, FL 33813 with shared Kissimmee availability and location-aware confirmations; regression tests and booking selection/summary check pass with identical slots at both studios.
 - [x] Persist the timezone displayed during onboarding; regression tests pass.
 - [x] Verify Luxe Allure studio location; saved address already correct, report resolved as false positive.
@@ -23,3 +27,7 @@
 # Luxe Allure dashboard navigation
 - [x] Add owner-scoped Luxe Allure Dashboard button and Back to Master Admin link.
 - [x] Verify eligibility tests and signed-in navigation on desktop and phone. The owner opened the business dashboard, calendar, and returned to master admin; tests reject ordinary tenants and non-owners.
+
+# Luxe Allure live link
+- [x] Verify the live public address and phone service selection at https://procschedule.com/luxeallureartistry; both passed, no public routing change needed.
+- [ ] Diagnose the user's public booking error once their requested screenshot arrives; the reported failure did not reproduce.

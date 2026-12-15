@@ -11,6 +11,8 @@ import { Loader2 } from "lucide-react";
 import { ThemeProvider, ThemeToggle } from "@/components/theme/ThemeProvider";
 
 export const Route = createFileRoute("/dashboard")({
+  // The session is stored in the browser; SSR cannot authenticate it.
+  ssr: false,
   component: DashboardLayout,
   beforeLoad: async ({ location }) => {
     const { data } = await supabase.auth.getUser();
@@ -19,7 +21,15 @@ export const Route = createFileRoute("/dashboard")({
       throw redirect({ to: "/dashboard/home" });
     }
   },
-  head: () => ({ meta: [{ title: "Dashboard" }] }),
+  head: () => ({ meta: [
+    { title: "Dashboard" },
+    { name: "description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { name: "robots", content: "noindex" },
+    { property: "og:title", content: "Dashboard" },
+    { property: "og:description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 // Pages that must stay reachable even without an active subscription, so the

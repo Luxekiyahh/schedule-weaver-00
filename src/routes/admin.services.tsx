@@ -5,12 +5,22 @@ import { Layers, Clock, Loader2, ArrowLeft, Sparkles, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/admin/services")({
+  // The session is stored in the browser; SSR cannot authenticate it.
+  ssr: false,
   component: AdminServicesPanel,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/onboarding" });
   },
-  head: () => ({ meta: [{ title: "Service Catalog - Admin" }] }),
+  head: () => ({ meta: [
+    { title: "Service Catalog - Admin" },
+    { name: "description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { name: "robots", content: "noindex" },
+    { property: "og:title", content: "Service Catalog - Admin" },
+    { property: "og:description", content: "Sign in to manage your ProcSchedule dashboard." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
 });
 
 type Category = { id: string; name: string; description: string | null; sort_order: number };
