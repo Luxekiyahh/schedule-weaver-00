@@ -213,8 +213,7 @@ export function LuxeAllureBookingFlow(props: {
       {/* Hero */}
       <header className="relative overflow-hidden">
         <div className="flex flex-col">
-          <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden bg-[#050505] px-7 py-14 sm:min-h-[340px]">
-            <div aria-hidden className="absolute inset-5 border border-white/10" />
+          <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden px-7 py-14 sm:min-h-[340px]">
             <img
               src={logoAsset.url}
               alt="Luxe Allure Artistry logo"
