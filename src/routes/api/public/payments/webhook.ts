@@ -192,10 +192,19 @@ async function handleWebhook(req: Request, env: StripeEnv) {
       // stop before any subscription or welcome-email logic.
       if (session?.metadata?.kind === "booking_deposit") {
         const { confirmDepositFromWebhookSession } = await import("@/lib/platform-deposit.server");
-        await confirmDepositFromWebhookSession(session);
+        await confirmDepositFromWebhookSession(session, env);
         break;
       }
       if (event.type === "checkout.session.completed") await handleCheckoutCompleted(session, env);
+      break;
+    }
+    case "checkout.session.expired": {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const session = event.data.object as any;
+      if (session?.metadata?.kind === "booking_deposit") {
+        const { expireDepositFromWebhookSession } = await import("@/lib/platform-deposit.server");
+        await expireDepositFromWebhookSession(session, env);
+      }
       break;
     }
     case "customer.subscription.created":

@@ -301,7 +301,7 @@ export function LuxeAllureBookingFlow(props: {
             >
               <Check className="h-6 w-6" style={{ color: "var(--la-gold)" }} />
             </div>
-            <h2 className="la-serif text-3xl">One last step</h2>
+            <h2 className="la-serif text-3xl">{depositRequired ? "You're booked!" : "One last step"}</h2>
             <p className="mt-4 text-sm" style={{ color: "var(--la-muted)" }}>
               {new Date(done.start_at).toLocaleString([], {
                 weekday: "long", month: "long", day: "numeric",
@@ -309,9 +309,13 @@ export function LuxeAllureBookingFlow(props: {
               })}
             </p>
             <p className="mx-auto mt-5 max-w-md text-sm leading-relaxed" style={{ color: "var(--la-muted)" }}>
-              A text was just sent to {form.phone || "your phone"}. Reply <strong>YES</strong> with the code
-              in that message to lock in your appointment. Your confirmation email arrives at {form.email}
-              {" "}right after.
+              {depositRequired ? (
+                <>Your deposit is paid and your appointment is confirmed. Your appointment details will arrive by email and text.</>
+              ) : (
+                <>A text was just sent to {form.phone || "your phone"}. Reply <strong>YES</strong> with the code
+                in that message to lock in your appointment. Your confirmation email arrives at {form.email}
+                {" "}right after.</>
+              )}
             </p>
           </div>
         ) : (
@@ -539,7 +543,9 @@ export function LuxeAllureBookingFlow(props: {
                     <p className="mt-2 text-[12px]" style={{ color: form.phone && !phoneOk ? "#B4402F" : "var(--la-muted)" }}>
                       {form.phone && !phoneOk
                         ? "Enter a valid mobile number, including area code."
-                        : "You will get a text to confirm this appointment."}
+                        : depositRequired
+                          ? "Your appointment details will be sent here after payment."
+                          : "You will get a text to confirm this appointment."}
                     </p>
                   </div>
                 </div>

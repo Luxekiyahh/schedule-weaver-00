@@ -15,6 +15,13 @@
       "when": 1797360587636,
       "tag": "0001_allow_platform_stripe_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797367161050,
+      "tag": "0002_record_platform_deposit_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -434,6 +434,10 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
 export const createBooking = createServerFn({ method: "POST" })
   .inputValidator((input) => bookingInput.parse(input))
   .handler(async ({ data }) => {
+    // No public caller may bypass a configured platform deposit by calling the
+    // free-booking function instead of opening checkout.
+    const platform = await loadPlatformDepositSettings(data.workspaceId);
+    if (platform) throw new Error("Please pay the deposit to book this appointment.");
     // Booking stays pending until the client confirms by replying YES to the
     // text message. Inserting as "pending" skips the confirmed-only email
     // webhook; we send the booking-request + owner-alert SMS directly here.
@@ -610,6 +614,8 @@ export const createPlatformDepositCheckout = createServerFn({ method: "POST" })
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
         ui_mode: "embedded_page",
+        payment_method_types: ["card"],
+        adaptive_pricing: { enabled: false },
         return_url: `${returnBase}?appt=${inserted.appointmentId}&deposit_session={CHECKOUT_SESSION_ID}`,
         customer_email: data.email,
         expires_at: Math.floor((Date.now() + DEPOSIT_SESSION_LIFETIME_MS) / 1000),
@@ -624,6 +630,17 @@ export const createPlatformDepositCheckout = createServerFn({ method: "POST" })
       });
       if (!session.client_secret) throw new Error("Stripe did not return a client secret");
 
+      const { error: sessionErr } = await supabaseAdmin.from("booking_deposit_sessions").insert({
+        appointment_id: inserted.appointmentId,
+        stripe_session_id: session.id,
+        environment: serverPaymentsEnv(),
+        amount_cents: depositCents,
+        currency,
+      });
+      if (sessionErr) {
+        await stripe.checkout.sessions.expire(session.id);
+        throw new Error(sessionErr.message);
+      }
       return {
         clientSecret: session.client_secret,
         sessionId: session.id,
@@ -653,11 +670,16 @@ export const confirmPlatformDepositBooking = createServerFn({ method: "POST" })
       .eq("id", data.appointmentId)
       .maybeSingle();
     if (!appt) return { error: "Booking not found." };
-    if (appt.status === "confirmed") return { ok: true, start_at: appt.start_at as string };
-    if (appt.status !== "pending") return { error: "This booking is no longer active." };
+    const { data: record } = await supabaseAdmin.from("booking_deposit_sessions")
+      .select("stripe_session_id, environment, amount_cents, currency")
+      .eq("appointment_id", data.appointmentId).maybeSingle();
+    if (!record || record.stripe_session_id !== data.sessionId || record.environment !== serverPaymentsEnv()) {
+      return { error: "Payment does not match this booking." };
+    }
+    if (appt.status !== "pending" && appt.status !== "confirmed") return { error: "This booking is no longer active." };
     try {
       const session = await retrieveDepositSession(data.sessionId);
-      if (!depositSessionConfirms(session, data.appointmentId, Number(appt.deposit_cents ?? 0))) {
+      if (session.currency !== record.currency || !depositSessionConfirms(session, data.appointmentId, record.amount_cents)) {
         return { error: "Your deposit hasn't been received yet. Please complete payment." };
       }
       await confirmPaidDepositAppointment(data.appointmentId);
@@ -671,8 +693,14 @@ export const confirmPlatformDepositBooking = createServerFn({ method: "POST" })
 // The client backed out of the card form: close the checkout and free the slot.
 export const releasePlatformDepositHold = createServerFn({ method: "POST" })
   .inputValidator((input) => depositSessionRef.parse(input))
-  .handler(async ({ data }): Promise<{ released: boolean }> => {
+  .handler(async ({ data }): Promise<{ released: boolean } | { error: string }> => {
     try {
+      const { data: record } = await supabaseAdmin.from("booking_deposit_sessions")
+        .select("stripe_session_id, environment")
+        .eq("appointment_id", data.appointmentId).maybeSingle();
+      if (!record || record.stripe_session_id !== data.sessionId || record.environment !== serverPaymentsEnv()) {
+        return { released: false };
+      }
       const stripe = createStripeClient(serverPaymentsEnv());
       const session = await stripe.checkout.sessions.retrieve(data.sessionId);
       if (
@@ -692,7 +720,7 @@ export const releasePlatformDepositHold = createServerFn({ method: "POST" })
       return { released: true };
     } catch (error) {
       console.error("[releasePlatformDepositHold] failed", error);
-      return { released: false };
+      return { error: getStripeErrorMessage(error) };
     }
   });
 

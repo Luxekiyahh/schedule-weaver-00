@@ -12,3 +12,10 @@
 # Luxe Allure model photos
 - [x] Add the two original portraits in a gallery above the booking steps, preserving the logo and booking rules.
 - [x] Verify both booking links and desktop/mobile photo layout and controls; both original photos load and travel/studio totals remain correct.
+
+# Luxe Allure Stripe checkout
+- [x] Add operator-only platform Stripe deposit option and connect Luxe Allure to it, keeping its fixed deposit.
+- [x] Add embedded card checkout, immutable session verification, expiry/cancellation, and paid confirmation notifications.
+- [x] Add deposit rule tests.
+- [x] Verify test checkout, both booking links, phone view, and other tenants. A $25 test payment confirmed successfully; card form and cancellation passed desktop and phone checks.
+- [x] Complete independent review and final checks. Review found no issues in its incremental scope; all 36 rule tests passed.

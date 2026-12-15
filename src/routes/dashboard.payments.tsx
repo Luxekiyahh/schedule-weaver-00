@@ -275,7 +275,7 @@ function PaymentsPage() {
                 {statusPill}
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className={`grid gap-3 sm:grid-cols-3 ${platformStripe ? "hidden" : ""}`}>
                 {(["stripe", "paypal", "square"] as const).map((p) => {
                   const meta = PROVIDER_META[p];
                   const active = provider === p;
@@ -303,7 +303,7 @@ function PaymentsPage() {
                 })}
               </div>
 
-              <div className="mt-3">
+              <div className={`mt-3 ${platformStripe ? "hidden" : ""}`}>
                 <button
                   type="button"
                   onClick={() => setProvider("none")}

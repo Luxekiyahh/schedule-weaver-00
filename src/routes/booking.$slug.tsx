@@ -313,10 +313,19 @@ export function BookingPageContent({ slug }: { slug: string }) {
     if (!platformCheckout) return;
     setReleasingHold(true);
     try {
-      await releasePlatformHold({
+      const release = await releasePlatformHold({
         data: { appointmentId: platformCheckout.appointmentId, sessionId: platformCheckout.sessionId },
       });
-    } catch {
+      if ("error" in release) throw new Error(release.error);
+      if (!release.released) {
+        const confirmed = await confirmPlatformDeposit({
+          data: { appointmentId: platformCheckout.appointmentId, sessionId: platformCheckout.sessionId },
+        });
+        if (!("error" in confirmed)) setDone({ start_at: confirmed.start_at });
+        else toast.error("The checkout could not be closed yet. Your time will stay held until it expires.");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not close checkout. The unpaid hold will expire.");
       // The hold expires on its own; never trap the client in the card form.
     } finally {
       setPlatformCheckout(null);

@@ -223,6 +223,42 @@ export type Database = {
           },
         ]
       }
+      booking_deposit_sessions: {
+        Row: {
+          amount_cents: number
+          appointment_id: string
+          created_at: string
+          currency: string
+          environment: string
+          stripe_session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          appointment_id: string
+          created_at?: string
+          currency: string
+          environment: string
+          stripe_session_id: string
+        }
+        Update: {
+          amount_cents?: number
+          appointment_id?: string
+          created_at?: string
+          currency?: string
+          environment?: string
+          stripe_session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_deposit_sessions_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: true
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           created_at: string

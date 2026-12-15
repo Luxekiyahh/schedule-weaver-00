@@ -77,7 +77,7 @@ export async function confirmPaidDepositAppointment(appointmentId: string): Prom
 
 /** Webhook entry: the event is already signature-verified. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function confirmDepositFromWebhookSession(session: any): Promise<void> {
+export async function confirmDepositFromWebhookSession(session: any, env: StripeEnv): Promise<void> {
   const appointmentId = session?.metadata?.appointment_id as string | undefined;
   if (!appointmentId) return;
   const { data: appt } = await supabaseAdmin
@@ -89,6 +89,22 @@ export async function confirmDepositFromWebhookSession(session: any): Promise<vo
     console.error("[platform-deposit] paid deposit for a missing appointment", appointmentId, session?.id);
     return;
   }
-  if (!depositSessionConfirms(session, appointmentId, Number(appt.deposit_cents ?? 0))) return;
+  const { data: record } = await supabaseAdmin.from("booking_deposit_sessions")
+    .select("stripe_session_id, environment, amount_cents, currency")
+    .eq("appointment_id", appointmentId).maybeSingle();
+  // A test payment cannot confirm a live booking even though both environments
+  // use the same database. Match the immutable checkout record, not user input.
+  if (!record || record.stripe_session_id !== session.id || record.environment !== env) return;
+  if (session.currency !== record.currency || !depositSessionConfirms(session, appointmentId, record.amount_cents)) return;
   await confirmPaidDepositAppointment(appointmentId);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function expireDepositFromWebhookSession(session: any, env: StripeEnv): Promise<void> {
+  const appointmentId = session?.metadata?.appointment_id as string | undefined;
+  if (!appointmentId || session.status !== "expired") return;
+  const { data: record } = await supabaseAdmin.from("booking_deposit_sessions")
+    .select("stripe_session_id, environment").eq("appointment_id", appointmentId).maybeSingle();
+  if (!record || record.stripe_session_id !== session.id || record.environment !== env) return;
+  await supabaseAdmin.from("appointments").delete().eq("id", appointmentId).eq("status", "pending");
 }

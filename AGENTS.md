@@ -4,3 +4,5 @@
 - Luxe studio choices live in the shared location module, use the same workspace slot engine, and persist the selected location in appointment notes so all notification channels resolve the booked city rather than the workspace address.
 - Calculate Luxe location charges server-side from a validated location and verified workspace; persist the total in reserved appointment-note lines and read that snapshot in payments, notifications, and appointment views so future pricing changes never reprice existing bookings.
 - Keep Luxe portfolio photos in the shared Luxe booking presentation and reference immutable asset pointers, so both booking URLs show the same gallery without modifying tenant settings.
+- Platform Stripe booking deposits are restricted to an admin-owned, enabled storefront and use an immutable private checkout record to match session, environment, currency, and amount before confirming; free booking must never bypass this deposit.
+- Platform deposit sessions have a shorter lifetime than pending booking holds; expiry and explicit cancellation release only unpaid pending holds to prevent selling a slot twice.
