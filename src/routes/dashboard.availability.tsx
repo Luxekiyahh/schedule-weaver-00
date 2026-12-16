@@ -1,12 +1,17 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, CalendarClock, Loader2, Save } from "lucide-react";
+import { ArrowLeft, CalendarClock, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { getWorkspaceTimezone, saveWorkspaceTimezone } from "@/lib/tenant.functions";
+import {
+  groupRecurringBlocks,
+  type RecurringBlockGroup,
+  type StoredRecurringBlock,
+} from "@/lib/schedule-blocks";
 import { COMMON_TIMEZONES as TIMEZONES, timezoneLabel } from "@/lib/timezone-from-address";
 
 export const Route = createFileRoute("/dashboard/availability")({
@@ -32,6 +37,8 @@ const DAYS: { dow: number; label: string }[] = [
 
 const DEFAULT: DayState = { active: false, start: "09:00", end: "17:00" };
 
+const dayLabel = (dow: number) => DAYS.find((d) => d.dow === dow)?.label ?? String(dow);
+
 
 
 function AvailabilityPage() {
@@ -48,6 +55,13 @@ function AvailabilityPage() {
   const [timezone, setTimezone] = useState("UTC");
   const [savingTz, setSavingTz] = useState(false);
   const [suggestedTz, setSuggestedTz] = useState<string | null>(null);
+
+  const [blocks, setBlocks] = useState<StoredRecurringBlock[]>([]);
+  const [blockDays, setBlockDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [blockStart, setBlockStart] = useState("11:00");
+  const [blockEnd, setBlockEnd] = useState("20:00");
+  const [blockLabel, setBlockLabel] = useState("Work");
+  const [savingBlock, setSavingBlock] = useState(false);
 
   const saveTimezone = async (tz: string) => {
     if (!workspaceId) return;
@@ -102,6 +116,15 @@ function AvailabilityPage() {
       });
       setState(next);
       setInitial(JSON.parse(JSON.stringify(next)));
+
+      const { data: blockRows, error: blockErr } = await supabase
+        .from("workspace_recurring_blocks")
+        .select("id, day_of_week, start_time, end_time, label, active")
+        .eq("workspace_id", mem.workspace_id)
+        .order("start_time", { ascending: true });
+      if (blockErr) toast.error(blockErr.message);
+      setBlocks((blockRows ?? []) as StoredRecurringBlock[]);
+
       setLoading(false);
     })();
   }, []);
@@ -148,6 +171,46 @@ function AvailabilityPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const groupedBlocks = useMemo(() => groupRecurringBlocks(blocks), [blocks]);
+
+  const toggleBlockDay = (dow: number) =>
+    setBlockDays((prev) =>
+      prev.includes(dow) ? prev.filter((d) => d !== dow) : [...prev, dow].sort((a, b) => a - b),
+    );
+
+  const addBlock = async () => {
+    if (!workspaceId) return;
+    if (!blockDays.length) return toast.error("Pick at least one day");
+    if (!blockStart || !blockEnd) return toast.error("Pick a start and end time");
+    if (blockStart >= blockEnd) return toast.error("End time must be after start time");
+    setSavingBlock(true);
+    const rows = blockDays.map((dow) => ({
+      workspace_id: workspaceId,
+      day_of_week: dow,
+      start_time: `${blockStart}:00`,
+      end_time: `${blockEnd}:00`,
+      label: blockLabel.trim() || "Blocked",
+    }));
+    const { data, error } = await supabase
+      .from("workspace_recurring_blocks")
+      .insert(rows)
+      .select("id, day_of_week, start_time, end_time, label, active");
+    setSavingBlock(false);
+    if (error) return toast.error(error.message);
+    setBlocks((prev) => [...prev, ...((data ?? []) as StoredRecurringBlock[])]);
+    toast.success("Repeating block added");
+  };
+
+  const removeBlock = async (group: RecurringBlockGroup) => {
+    const { error } = await supabase
+      .from("workspace_recurring_blocks")
+      .delete()
+      .in("id", group.ids);
+    if (error) return toast.error(error.message);
+    setBlocks((prev) => prev.filter((b) => !group.ids.includes(b.id)));
+    toast.success("Block removed");
   };
 
   if (loading) {
@@ -263,9 +326,100 @@ function AvailabilityPage() {
           })}
         </div>
 
+        <div className="mt-6 rounded-2xl border bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">Repeating blocks</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Close the same hours every week, like a work schedule. Clients can still book before and after them.
+          </p>
+
+          {groupedBlocks.length > 0 && (
+            <ul className="mt-4 space-y-2">
+              {groupedBlocks.map((group) => (
+                <li
+                  key={group.key}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background/40 px-4 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{group.days.map(dayLabel).join(", ")}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {group.start} to {group.end} - {group.label}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeBlock(group)}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <Trash2 className="h-4 w-4" /> Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="mt-4 rounded-xl border border-dashed p-4">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Days</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {DAYS.map(({ dow, label }) => {
+                const on = blockDays.includes(dow);
+                return (
+                  <button
+                    key={dow}
+                    type="button"
+                    onClick={() => toggleBlockDay(dow)}
+                    aria-pressed={on}
+                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                      on ? "bg-primary text-primary-foreground" : "border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {label.slice(0, 3)}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">Start</span>
+                <Input
+                  type="time"
+                  value={blockStart}
+                  onChange={(e) => setBlockStart(e.target.value)}
+                  className="w-[120px]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">End</span>
+                <Input
+                  type="time"
+                  value={blockEnd}
+                  onChange={(e) => setBlockEnd(e.target.value)}
+                  className="w-[120px]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">Label</span>
+                <Input
+                  value={blockLabel}
+                  onChange={(e) => setBlockLabel(e.target.value)}
+                  placeholder="Work"
+                  className="w-[140px]"
+                />
+              </div>
+              <Button onClick={addBlock} disabled={savingBlock} className="bg-primary hover:bg-primary">
+                {savingBlock ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                Add block
+              </Button>
+            </div>
+          </div>
+        </div>
+
         <div className="mt-6 flex items-start gap-3 rounded-2xl border bg-foreground/5 p-4 text-sm text-foreground">
           <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>These hours repeat every week. Need to block a specific date or add extra hours? Use availability exceptions on the calendar.</p>
+          <p>
+            These hours repeat every week, and so do the repeating blocks above. Need to block a specific date instead?
+            Use the blocks on the calendar.
+          </p>
         </div>
       </div>
 

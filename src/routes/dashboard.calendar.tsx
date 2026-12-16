@@ -20,6 +20,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { appointmentPriceCents } from "@/lib/booking-price";
+import { groupRecurringBlocks, type StoredRecurringBlock } from "@/lib/schedule-blocks";
+
+const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 
 export const Route = createFileRoute("/dashboard/calendar")({
@@ -113,6 +116,7 @@ function Dashboard() {
   const navigate = useNavigate();
   const [exceptionsOpen, setExceptionsOpen] = useState(false);
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
+  const [recurringBlocks, setRecurringBlocks] = useState<StoredRecurringBlock[]>([]);
   const [newBlockDate, setNewBlockDate] = useState("");
   const [newBlockLabel, setNewBlockLabel] = useState("");
   const [blockAllDay, setBlockAllDay] = useState(true);
@@ -221,6 +225,22 @@ function Dashboard() {
   }, [workspaceId]);
 
   useEffect(() => { loadExceptions(); }, [loadExceptions]);
+
+  // Weekly repeating blocks. Read-only here; they are managed on the
+  // Availability page. Shown so the owner can see why a window is closed.
+  const loadRecurringBlocks = useCallback(async () => {
+    if (!workspaceId) return;
+    const { data, error } = await supabase
+      .from("workspace_recurring_blocks")
+      .select("id, day_of_week, start_time, end_time, label, active")
+      .eq("workspace_id", workspaceId)
+      .eq("active", true)
+      .order("start_time", { ascending: true });
+    if (error) { toast.error(error.message); return; }
+    setRecurringBlocks((data ?? []) as StoredRecurringBlock[]);
+  }, [workspaceId]);
+
+  useEffect(() => { loadRecurringBlocks(); }, [loadRecurringBlocks]);
 
   const addException = async () => {
     if (!workspaceId) return;
@@ -606,6 +626,29 @@ function Dashboard() {
                   {blockAllDay ? "Enforce Date Block" : "Enforce Hour Block"}
                 </Button>
               </div>
+
+              {recurringBlocks.length > 0 && (
+                <div className="mt-5">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Repeating blocks
+                  </p>
+                  <ul className="space-y-2">
+                    {groupRecurringBlocks(recurringBlocks).map((group) => (
+                      <li key={group.key} className="rounded-lg border bg-background px-3 py-2">
+                        <p className="text-sm font-medium text-foreground">
+                          {group.days.map((d) => WEEKDAY_LABELS[d] ?? String(d)).join(", ")}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {group.start} to {group.end} - {group.label}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    These repeat every week. Manage them on the Availability page.
+                  </p>
+                </div>
+              )}
 
               <div className="mt-5">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">

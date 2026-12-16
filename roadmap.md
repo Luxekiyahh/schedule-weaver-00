@@ -31,3 +31,8 @@
 # Luxe Allure live link
 - [x] Verify the live public address and phone service selection at https://procschedule.com/luxeallureartistry; both passed, no public routing change needed.
 - [ ] Diagnose the user's public booking error once their requested screenshot arrives; the reported failure did not reproduce.
+
+# Repeating schedule blocks
+- [x] Add weekly repeating blocks alongside the existing one-date calendar blocks, with shared overlap math used by slot generation and booking validation.
+- [x] Set Luxe Allure's work schedule to Monday to Friday 11:00-20:00 and extend weekday booking hours to 22:00 so evenings stay bookable.
+- [x] Run rule tests and browser checks; 60 tests pass, a weekday offers only 09:00 and 20:00 openings, Saturday is unchanged, and the Availability page and calendar dialog show the block.

@@ -7,6 +7,12 @@ import { zonedTimeToUtc } from "@/lib/timezone";
 import { canonicalizeBookingSlug, isLuxeSlug, LUXE_CANONICAL_SLUG } from "@/lib/luxe-booking-locations";
 import { prepareBookingPrice, bookingDepositCents } from "@/lib/booking-price";
 import {
+  dateBlockedRanges,
+  generateSlotMinutes,
+  isOverlappingBlocked,
+  recurringBlockedRanges,
+} from "@/lib/schedule-blocks";
+import {
   DEPOSIT_SESSION_KIND, DEPOSIT_SESSION_LIFETIME_MS, PENDING_HOLD_MS,
   depositLineLabel, depositSessionConfirms, platformStripeAllowed,
 } from "@/lib/platform-deposit";
@@ -183,7 +189,7 @@ export const getBookingSlots = createServerFn({ method: "POST" })
     const dayStart = zonedTimeToUtc(data.date, "00:00", tz);
     const dayEnd = new Date(zonedTimeToUtc(data.date, "00:00", tz).getTime() + 24 * 3600_000);
     const dow = new Date(`${data.date}T12:00:00Z`).getUTCDay();
-    const [{ data: avail }, { data: appts }, { data: exceptions }] = await Promise.all([
+    const [{ data: avail }, { data: appts }, { data: exceptions }, { data: recurring }] = await Promise.all([
       supabaseAdmin
         .from("provider_availability")
         .select("member_id, start_time, end_time, day_of_week")
@@ -205,6 +211,12 @@ export const getBookingSlots = createServerFn({ method: "POST" })
         .select("block_date, start_time, end_time")
         .eq("workspace_id", data.workspaceId)
         .eq("block_date", data.date),
+      supabaseAdmin
+        .from("workspace_recurring_blocks")
+        .select("day_of_week, start_time, end_time, label, active")
+        .eq("workspace_id", data.workspaceId)
+        .eq("day_of_week", dow)
+        .eq("active", true),
     ]);
 
 
@@ -216,22 +228,19 @@ export const getBookingSlots = createServerFn({ method: "POST" })
     const slots: { time: string; member_id: string }[] = [];
     const seenTimes = new Set<string>();
 
-    // Blocked ranges from schedule_exceptions (owner "Enforce Time Off").
-    // A block with null start/end covers the entire day.
-    const blockedRanges = (exceptions ?? []).map((ex) => ({
-      start: ex.start_time ? toMin(ex.start_time) : 0,
-      end: ex.end_time ? toMin(ex.end_time) : 24 * 60,
-    }));
+    // Closed windows for this date: one-date blocks from the calendar (a block
+    // with null start/end covers the entire day) plus the weekly repeating
+    // blocks saved on the Availability page.
+    const blockedRanges = [
+      ...dateBlockedRanges(exceptions ?? []),
+      ...recurringBlockedRanges(recurring ?? [], dow),
+    ];
 
     for (const a of avail ?? []) {
       const start = toMin(a.start_time);
       const end = toMin(a.end_time);
       const memberAppts = (appts ?? []).filter((p) => p.provider_id === a.member_id);
-      for (let m = start; m + data.durationMinutes <= end; m += data.durationMinutes) {
-        const slotMinEnd = m + data.durationMinutes;
-        // Skip slots overlapping an owner time-off block.
-        const blocked = blockedRanges.some((b) => b.start < slotMinEnd && b.end > m);
-        if (blocked) continue;
+      for (const m of generateSlotMinutes(start, end, data.durationMinutes, blockedRanges)) {
         const hh = String(Math.floor(m / 60)).padStart(2, "0");
         const mm = String(m % 60).padStart(2, "0");
         const slotStart = zonedTimeToUtc(data.date, `${hh}:${mm}`, tz).getTime();
@@ -339,19 +348,28 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
     return h * 60 + m;
   };
 
-  // Owner time-off blocks.
-  const { data: blocks } = await supabaseAdmin
-    .from("schedule_exceptions")
-    .select("start_time, end_time")
-    .eq("workspace_id", data.workspaceId)
-    .eq("block_date", data.date);
+  // Owner time-off blocks for this date, plus the weekly repeating blocks that
+  // fall on this weekday.
+  const dayOfWeek = new Date(`${data.date}T12:00:00Z`).getUTCDay();
+  const [{ data: blocks }, { data: recurringBlocks }] = await Promise.all([
+    supabaseAdmin
+      .from("schedule_exceptions")
+      .select("start_time, end_time")
+      .eq("workspace_id", data.workspaceId)
+      .eq("block_date", data.date),
+    supabaseAdmin
+      .from("workspace_recurring_blocks")
+      .select("day_of_week, start_time, end_time, label, active")
+      .eq("workspace_id", data.workspaceId)
+      .eq("day_of_week", dayOfWeek)
+      .eq("active", true),
+  ]);
   const slotStartMin = toMin(data.time);
   const slotEndMin = slotStartMin + svc.duration_minutes;
-  const isBlocked = (blocks ?? []).some((b) => {
-    const bStart = b.start_time ? toMin(b.start_time) : 0;
-    const bEnd = b.end_time ? toMin(b.end_time) : 24 * 60;
-    return bStart < slotEndMin && bEnd > slotStartMin;
-  });
+  const isBlocked = isOverlappingBlocked(slotStartMin, slotEndMin, [
+    ...dateBlockedRanges(blocks ?? []),
+    ...recurringBlockedRanges(recurringBlocks ?? [], dayOfWeek),
+  ]);
   if (isBlocked) throw new Error("That time is no longer available. Please pick another slot.");
 
   // Conflict re-check (ignore pending holds older than the checkout lifetime so
