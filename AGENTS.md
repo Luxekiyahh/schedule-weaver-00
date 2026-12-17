@@ -12,3 +12,4 @@
 - Login landing checks use the authenticated admin RPC and surface lookup failures rather than misrouting users into onboarding.
 - The admin tenant list lives in the index child of an outlet layout, so tenant-detail URLs render their own screen under the same browser-session guard.
 - Closed booking windows come from one shared overlap module: weekly repeating blocks and one-date blocks are merged before slot generation and again before an appointment is inserted, and the slot grid resumes at a block's end so hours after a block stay bookable.
+- Special one-date hours replace that day's weekly booking hours and stand the weekly repeating blocks down for that date, so an owner opening a holiday cannot have it silently closed by a work schedule; one-date blocks still close time inside them and the same rule is re-checked before an appointment is inserted.

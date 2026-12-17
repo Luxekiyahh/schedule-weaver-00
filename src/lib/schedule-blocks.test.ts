@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   dateBlockedRanges,
   generateSlotMinutes,
+  isInsideOpenWindow,
   isOverlappingBlocked,
   recurringBlockedRanges,
+  specialHoursWindows,
   timeToMinutes,
   type RecurringBlockRow,
+  type SpecialHoursRow,
 } from "./schedule-blocks";
 
 const workBlock = (day: number, start: string, end: string, active = true): RecurringBlockRow => ({
@@ -105,5 +108,66 @@ describe("generateSlotMinutes", () => {
 
   it("never offers a slot that would run past the day's end", () => {
     expect(generateSlotMinutes(540, 600, 80, work)).toEqual([]);
+  });
+});
+
+const specialRow = (start: string, end: string, active = true): SpecialHoursRow => ({
+  date: "2026-12-24",
+  start_time: start,
+  end_time: end,
+  label: "Christmas hours",
+  active,
+});
+
+describe("specialHoursWindows", () => {
+  it("reads the open window and drops inactive rows", () => {
+    expect(specialHoursWindows([specialRow("08:00", "20:00"), specialRow("09:00", "10:00", false)])).toEqual([
+      { start: 480, end: 1200 },
+    ]);
+  });
+
+  it("returns nothing when the date has no special hours", () => {
+    expect(specialHoursWindows([])).toEqual([]);
+  });
+});
+
+describe("isInsideOpenWindow", () => {
+  const christmas = [{ start: 480, end: 1200 }];
+
+  it("accepts a slot that fits entirely inside the window", () => {
+    expect(isInsideOpenWindow(1120, 1200, christmas)).toBe(true);
+  });
+
+  it("rejects a slot that would run past the closing time", () => {
+    expect(isInsideOpenWindow(1160, 1240, christmas)).toBe(false);
+  });
+
+  it("rejects a slot before the window opens", () => {
+    expect(isInsideOpenWindow(420, 500, christmas)).toBe(false);
+  });
+
+  it("rejects every slot when there is no window", () => {
+    expect(isInsideOpenWindow(600, 680, [])).toBe(false);
+  });
+});
+
+describe("a date with special hours", () => {
+  it("keeps the whole 8am-8pm window bookable because the work block stands down", () => {
+    const windows = specialHoursWindows([specialRow("08:00", "20:00")]);
+    const day = windows[0];
+    if (!day) throw new Error("expected one open window");
+    // 80 minute service: 18:40 is the last start that still ends by 20:00.
+    const slots = generateSlotMinutes(day.start, day.end, 80, []);
+    expect(slots).toContain(1120);
+    expect(slots).not.toContain(1200);
+  });
+
+  it("still closes a one-date block inside the special hours", () => {
+    const windows = specialHoursWindows([specialRow("08:00", "20:00")]);
+    const day = windows[0];
+    if (!day) throw new Error("expected one open window");
+    const closed = dateBlockedRanges([{ start_time: "12:00:00", end_time: "14:00:00" }]);
+    expect(isOverlappingBlocked(780, 860, closed)).toBe(true);
+    expect(isInsideOpenWindow(780, 860, windows)).toBe(true);
   });
 });

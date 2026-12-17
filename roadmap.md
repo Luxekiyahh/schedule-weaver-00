@@ -36,3 +36,8 @@
 - [x] Add weekly repeating blocks alongside the existing one-date calendar blocks, with shared overlap math used by slot generation and booking validation.
 - [x] Set Luxe Allure's work schedule to Monday to Friday 11:00-20:00 and extend weekday booking hours to 22:00 so evenings stay bookable.
 - [x] Run rule tests and browser checks; 60 tests pass, a weekday offers only 09:00 and 20:00 openings, Saturday is unchanged, and the Availability page and calendar dialog show the block.
+
+# Christmas special hours
+- [x] Add special one-date hours that replace a day's weekly hours and pause repeating blocks for that date, with tests.
+- [x] Open Luxe Allure Artistry 8:00-20:00 on 2026-12-24 and 2026-12-25.
+- [x] Verify the booking page offers the full 8:00-20:00 window on both dates and the Availability page and calendar dialog list them; a normal weekday still offers only 09:00 and 20:00.

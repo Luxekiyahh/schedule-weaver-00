@@ -20,9 +20,22 @@ import {
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { appointmentPriceCents } from "@/lib/booking-price";
-import { groupRecurringBlocks, type StoredRecurringBlock } from "@/lib/schedule-blocks";
+import {
+  groupRecurringBlocks,
+  type StoredRecurringBlock,
+  type StoredSpecialHours,
+} from "@/lib/schedule-blocks";
 
 const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const specialDateLabel = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
 
 export const Route = createFileRoute("/dashboard/calendar")({
@@ -117,6 +130,7 @@ function Dashboard() {
   const [exceptionsOpen, setExceptionsOpen] = useState(false);
   const [exceptions, setExceptions] = useState<ScheduleException[]>([]);
   const [recurringBlocks, setRecurringBlocks] = useState<StoredRecurringBlock[]>([]);
+  const [specialHours, setSpecialHours] = useState<StoredSpecialHours[]>([]);
   const [newBlockDate, setNewBlockDate] = useState("");
   const [newBlockLabel, setNewBlockLabel] = useState("");
   const [blockAllDay, setBlockAllDay] = useState(true);
@@ -241,6 +255,22 @@ function Dashboard() {
   }, [workspaceId]);
 
   useEffect(() => { loadRecurringBlocks(); }, [loadRecurringBlocks]);
+
+  // Special one-date hours. Read-only here; they are managed on the
+  // Availability page. Shown so the owner can see why a day opens differently.
+  const loadSpecialHours = useCallback(async () => {
+    if (!workspaceId) return;
+    const { data, error } = await supabase
+      .from("workspace_special_hours")
+      .select("id, date, start_time, end_time, label, active")
+      .eq("workspace_id", workspaceId)
+      .eq("active", true)
+      .order("date", { ascending: true });
+    if (error) { toast.error(error.message); return; }
+    setSpecialHours((data ?? []) as StoredSpecialHours[]);
+  }, [workspaceId]);
+
+  useEffect(() => { loadSpecialHours(); }, [loadSpecialHours]);
 
   const addException = async () => {
     if (!workspaceId) return;
@@ -646,6 +676,27 @@ function Dashboard() {
                   </ul>
                   <p className="mt-2 text-xs text-muted-foreground">
                     These repeat every week. Manage them on the Availability page.
+                  </p>
+                </div>
+              )}
+
+              {specialHours.length > 0 && (
+                <div className="mt-5">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Special hours
+                  </p>
+                  <ul className="space-y-2">
+                    {specialHours.map((row) => (
+                      <li key={row.id} className="rounded-lg border bg-background px-3 py-2">
+                        <p className="text-sm font-medium text-foreground">{specialDateLabel(row.date)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {row.start_time.slice(0, 5)} to {row.end_time.slice(0, 5)} - {row.label}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    These open one date with its own hours. Manage them on the Availability page.
                   </p>
                 </div>
               )}

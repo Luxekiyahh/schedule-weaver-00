@@ -11,6 +11,7 @@ import {
   groupRecurringBlocks,
   type RecurringBlockGroup,
   type StoredRecurringBlock,
+  type StoredSpecialHours,
 } from "@/lib/schedule-blocks";
 import { COMMON_TIMEZONES as TIMEZONES, timezoneLabel } from "@/lib/timezone-from-address";
 
@@ -39,6 +40,15 @@ const DEFAULT: DayState = { active: false, start: "09:00", end: "17:00" };
 
 const dayLabel = (dow: number) => DAYS.find((d) => d.dow === dow)?.label ?? String(dow);
 
+const specialDateLabel = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
 
 
 function AvailabilityPage() {
@@ -62,6 +72,13 @@ function AvailabilityPage() {
   const [blockEnd, setBlockEnd] = useState("20:00");
   const [blockLabel, setBlockLabel] = useState("Work");
   const [savingBlock, setSavingBlock] = useState(false);
+
+  const [specialHours, setSpecialHours] = useState<StoredSpecialHours[]>([]);
+  const [specialDate, setSpecialDate] = useState("");
+  const [specialStart, setSpecialStart] = useState("08:00");
+  const [specialEnd, setSpecialEnd] = useState("20:00");
+  const [specialLabel, setSpecialLabel] = useState("Special hours");
+  const [savingSpecial, setSavingSpecial] = useState(false);
 
   const saveTimezone = async (tz: string) => {
     if (!workspaceId) return;
@@ -124,6 +141,14 @@ function AvailabilityPage() {
         .order("start_time", { ascending: true });
       if (blockErr) toast.error(blockErr.message);
       setBlocks((blockRows ?? []) as StoredRecurringBlock[]);
+
+      const { data: specialRows, error: specialErr } = await supabase
+        .from("workspace_special_hours")
+        .select("id, date, start_time, end_time, label, active")
+        .eq("workspace_id", mem.workspace_id)
+        .order("date", { ascending: true });
+      if (specialErr) toast.error(specialErr.message);
+      setSpecialHours((specialRows ?? []) as StoredSpecialHours[]);
 
       setLoading(false);
     })();
@@ -211,6 +236,39 @@ function AvailabilityPage() {
     if (error) return toast.error(error.message);
     setBlocks((prev) => prev.filter((b) => !group.ids.includes(b.id)));
     toast.success("Block removed");
+  };
+
+  const addSpecialHours = async () => {
+    if (!workspaceId) return;
+    if (!specialDate) return toast.error("Pick a date");
+    if (!specialStart || !specialEnd) return toast.error("Pick a start and end time");
+    if (specialStart >= specialEnd) return toast.error("End time must be after start time");
+    setSavingSpecial(true);
+    const { data, error } = await supabase
+      .from("workspace_special_hours")
+      .insert({
+        workspace_id: workspaceId,
+        date: specialDate,
+        start_time: `${specialStart}:00`,
+        end_time: `${specialEnd}:00`,
+        label: specialLabel.trim() || "Special hours",
+      })
+      .select("id, date, start_time, end_time, label, active")
+      .single();
+    setSavingSpecial(false);
+    if (error) return toast.error(error.message);
+    setSpecialHours((prev) =>
+      [...prev, data as StoredSpecialHours].sort((a, b) => a.date.localeCompare(b.date)),
+    );
+    setSpecialDate("");
+    toast.success("Special hours added");
+  };
+
+  const removeSpecialHours = async (id: string) => {
+    const { error } = await supabase.from("workspace_special_hours").delete().eq("id", id);
+    if (error) return toast.error(error.message);
+    setSpecialHours((prev) => prev.filter((r) => r.id !== id));
+    toast.success("Special hours removed");
   };
 
   if (loading) {
@@ -409,6 +467,85 @@ function AvailabilityPage() {
               <Button onClick={addBlock} disabled={savingBlock} className="bg-primary hover:bg-primary">
                 {savingBlock ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 Add block
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 rounded-2xl border bg-card p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-foreground">Special hours</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Open one specific date with its own hours, like a holiday. On that day these hours replace the
+            week's availability, and your repeating blocks are paused.
+          </p>
+
+          {specialHours.length > 0 && (
+            <ul className="mt-4 space-y-2">
+              {specialHours.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-background/40 px-4 py-3"
+                >
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{specialDateLabel(row.date)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {row.start_time.slice(0, 5)} to {row.end_time.slice(0, 5)} - {row.label}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeSpecialHours(row.id)}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <Trash2 className="h-4 w-4" /> Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="mt-4 rounded-xl border border-dashed p-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">Date</span>
+                <Input
+                  type="date"
+                  value={specialDate}
+                  onChange={(e) => setSpecialDate(e.target.value)}
+                  className="w-[160px]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">Open</span>
+                <Input
+                  type="time"
+                  value={specialStart}
+                  onChange={(e) => setSpecialStart(e.target.value)}
+                  className="w-[120px]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">Close</span>
+                <Input
+                  type="time"
+                  value={specialEnd}
+                  onChange={(e) => setSpecialEnd(e.target.value)}
+                  className="w-[120px]"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs uppercase tracking-wider text-muted-foreground">Label</span>
+                <Input
+                  value={specialLabel}
+                  onChange={(e) => setSpecialLabel(e.target.value)}
+                  placeholder="Special hours"
+                  className="w-[150px]"
+                />
+              </div>
+              <Button onClick={addSpecialHours} disabled={savingSpecial} className="bg-primary hover:bg-primary">
+                {savingSpecial ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                Add special hours
               </Button>
             </div>
           </div>

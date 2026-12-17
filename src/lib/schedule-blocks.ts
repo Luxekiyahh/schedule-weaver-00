@@ -23,6 +23,25 @@ export type DateBlockRow = {
   end_time: string | null;
 };
 
+/**
+ * Open hours the owner set for one specific date, e.g. holiday hours.
+ *
+ * When a date has any of these, they replace that day's weekly booking hours
+ * and the weekly repeating blocks no longer apply to it, so a work schedule
+ * cannot silently close a window the owner just opened.
+ */
+export type SpecialHoursRow = {
+  id?: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  label: string;
+  active: boolean;
+};
+
+/** A special-hours row as stored, so it always carries its own id. */
+export type StoredSpecialHours = SpecialHoursRow & { id: string };
+
 export type BlockedRange = { start: number; end: number };
 
 /** Identical hours stored once per weekday, collapsed back into one visible block. */
@@ -84,6 +103,25 @@ export function dateBlockedRanges(rows: DateBlockRow[]): BlockedRange[] {
     start: row.start_time ? timeToMinutes(row.start_time) : 0,
     end: row.end_time ? timeToMinutes(row.end_time) : MINUTES_IN_DAY,
   }));
+}
+
+/** Open windows for one date, ignoring inactive rows. */
+export function specialHoursWindows(rows: SpecialHoursRow[]): BlockedRange[] {
+  return rows
+    .filter((row) => row.active)
+    .map((row) => ({
+      start: timeToMinutes(row.start_time),
+      end: timeToMinutes(row.end_time),
+    }));
+}
+
+/** True when the whole slot sits inside one open window. */
+export function isInsideOpenWindow(
+  slotStartMin: number,
+  slotEndMin: number,
+  windows: BlockedRange[],
+): boolean {
+  return windows.some((window) => window.start <= slotStartMin && slotEndMin <= window.end);
 }
 
 /**

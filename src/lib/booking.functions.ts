@@ -9,8 +9,10 @@ import { prepareBookingPrice, bookingDepositCents } from "@/lib/booking-price";
 import {
   dateBlockedRanges,
   generateSlotMinutes,
+  isInsideOpenWindow,
   isOverlappingBlocked,
   recurringBlockedRanges,
+  specialHoursWindows,
 } from "@/lib/schedule-blocks";
 import {
   DEPOSIT_SESSION_KIND, DEPOSIT_SESSION_LIFETIME_MS, PENDING_HOLD_MS,
@@ -189,7 +191,13 @@ export const getBookingSlots = createServerFn({ method: "POST" })
     const dayStart = zonedTimeToUtc(data.date, "00:00", tz);
     const dayEnd = new Date(zonedTimeToUtc(data.date, "00:00", tz).getTime() + 24 * 3600_000);
     const dow = new Date(`${data.date}T12:00:00Z`).getUTCDay();
-    const [{ data: avail }, { data: appts }, { data: exceptions }, { data: recurring }] = await Promise.all([
+    const [
+      { data: avail },
+      { data: appts },
+      { data: exceptions },
+      { data: recurring },
+      { data: specialHours },
+    ] = await Promise.all([
       supabaseAdmin
         .from("provider_availability")
         .select("member_id, start_time, end_time, day_of_week")
@@ -217,6 +225,12 @@ export const getBookingSlots = createServerFn({ method: "POST" })
         .eq("workspace_id", data.workspaceId)
         .eq("day_of_week", dow)
         .eq("active", true),
+      supabaseAdmin
+        .from("workspace_special_hours")
+        .select("date, start_time, end_time, label, active")
+        .eq("workspace_id", data.workspaceId)
+        .eq("date", data.date)
+        .eq("active", true),
     ]);
 
 
@@ -228,19 +242,32 @@ export const getBookingSlots = createServerFn({ method: "POST" })
     const slots: { time: string; member_id: string }[] = [];
     const seenTimes = new Set<string>();
 
-    // Closed windows for this date: one-date blocks from the calendar (a block
-    // with null start/end covers the entire day) plus the weekly repeating
-    // blocks saved on the Availability page.
-    const blockedRanges = [
-      ...dateBlockedRanges(exceptions ?? []),
-      ...recurringBlockedRanges(recurring ?? [], dow),
-    ];
+    // Special hours the owner set for this exact date replace the week's
+    // booking hours, and the weekly repeating blocks stand down for the day so
+    // a work schedule cannot close a window that was opened on purpose.
+    const specialWindows = specialHoursWindows(specialHours ?? []);
+    const hasSpecialHours = specialWindows.length > 0;
 
-    for (const a of avail ?? []) {
-      const start = toMin(a.start_time);
-      const end = toMin(a.end_time);
-      const memberAppts = (appts ?? []).filter((p) => p.provider_id === a.member_id);
-      for (const m of generateSlotMinutes(start, end, data.durationMinutes, blockedRanges)) {
+    // Closed windows for this date: one-date blocks from the calendar (a block
+    // with null start/end covers the entire day) plus, on a normal day, the
+    // weekly repeating blocks saved on the Availability page.
+    const blockedRanges = hasSpecialHours
+      ? dateBlockedRanges(exceptions ?? [])
+      : [...dateBlockedRanges(exceptions ?? []), ...recurringBlockedRanges(recurring ?? [], dow)];
+
+    // Where the day's bookable time comes from: the special hours, offered to
+    // every selected provider, otherwise each provider's own weekly hours.
+    const dayWindows = hasSpecialHours
+      ? data.memberIds.flatMap((member_id) => specialWindows.map((w) => ({ member_id, ...w })))
+      : (avail ?? []).map((a) => ({
+          member_id: a.member_id,
+          start: toMin(a.start_time),
+          end: toMin(a.end_time),
+        }));
+
+    for (const w of dayWindows) {
+      const memberAppts = (appts ?? []).filter((p) => p.provider_id === w.member_id);
+      for (const m of generateSlotMinutes(w.start, w.end, data.durationMinutes, blockedRanges)) {
         const hh = String(Math.floor(m / 60)).padStart(2, "0");
         const mm = String(m % 60).padStart(2, "0");
         const slotStart = zonedTimeToUtc(data.date, `${hh}:${mm}`, tz).getTime();
@@ -252,10 +279,10 @@ export const getBookingSlots = createServerFn({ method: "POST" })
           return s < slotEnd && e > slotStart;
         });
         if (conflict) continue;
-        const key = `${hh}:${mm}-${a.member_id}`;
+        const key = `${hh}:${mm}-${w.member_id}`;
         if (seenTimes.has(key)) continue;
         seenTimes.add(key);
-        if (slotStart > Date.now()) slots.push({ time: `${hh}:${mm}`, member_id: a.member_id });
+        if (slotStart > Date.now()) slots.push({ time: `${hh}:${mm}`, member_id: w.member_id });
       }
     }
     slots.sort((a, b) => a.time.localeCompare(b.time));
@@ -349,9 +376,10 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
   };
 
   // Owner time-off blocks for this date, plus the weekly repeating blocks that
-  // fall on this weekday.
+  // fall on this weekday. Special hours set for this exact date replace the
+  // week's hours and stand the repeating blocks down for the day.
   const dayOfWeek = new Date(`${data.date}T12:00:00Z`).getUTCDay();
-  const [{ data: blocks }, { data: recurringBlocks }] = await Promise.all([
+  const [{ data: blocks }, { data: recurringBlocks }, { data: specialHours }] = await Promise.all([
     supabaseAdmin
       .from("schedule_exceptions")
       .select("start_time, end_time")
@@ -363,14 +391,25 @@ async function prepareAndInsertAppointment(data: BookingInput, status: "confirme
       .eq("workspace_id", data.workspaceId)
       .eq("day_of_week", dayOfWeek)
       .eq("active", true),
+    supabaseAdmin
+      .from("workspace_special_hours")
+      .select("date, start_time, end_time, label, active")
+      .eq("workspace_id", data.workspaceId)
+      .eq("date", data.date)
+      .eq("active", true),
   ]);
   const slotStartMin = toMin(data.time);
   const slotEndMin = slotStartMin + svc.duration_minutes;
-  const isBlocked = isOverlappingBlocked(slotStartMin, slotEndMin, [
-    ...dateBlockedRanges(blocks ?? []),
-    ...recurringBlockedRanges(recurringBlocks ?? [], dayOfWeek),
-  ]);
+  const specialWindows = specialHoursWindows(specialHours ?? []);
+  const isBlocked = isOverlappingBlocked(slotStartMin, slotEndMin, specialWindows.length
+    ? dateBlockedRanges(blocks ?? [])
+    : [...dateBlockedRanges(blocks ?? []), ...recurringBlockedRanges(recurringBlocks ?? [], dayOfWeek)]);
   if (isBlocked) throw new Error("That time is no longer available. Please pick another slot.");
+  // A date with special hours is only bookable inside them, so a slot that
+  // slipped through from the week's hours is still refused here.
+  if (specialWindows.length && !isInsideOpenWindow(slotStartMin, slotEndMin, specialWindows)) {
+    throw new Error("That time is no longer available. Please pick another slot.");
+  }
 
   // Conflict re-check (ignore pending holds older than the checkout lifetime so
   // abandoned deposit checkouts don't block the slot forever).

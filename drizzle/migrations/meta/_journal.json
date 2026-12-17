@@ -29,6 +29,13 @@
       "when": 1797452251624,
       "tag": "0003_create_workspace_recurring_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797522353193,
+      "tag": "0004_create_workspace_special_hours",
+      "breakpoints": true
     }
   ]
 }
